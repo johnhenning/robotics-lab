@@ -1,3 +1,46 @@
 # robotics-lab
 
 Scenario orchestration and end-to-end robotics integration.
+
+## Initial scope
+
+Validate deterministic sensor timestamps and run a changed-corridor check using adjacent repositories. Integration uses scripted sensor poses. SLAM evaluation remains separate.
+
+## Development
+
+```sh
+uv sync --locked
+uv run --no-sync ruff check .
+uv run --no-sync ruff format --check .
+uv run --no-sync pyrefly check
+uv run --no-sync pytest -q
+uv build --wheel
+```
+
+Import `robotics_lab` from Python 3.12. See [the executable examples](tests/test_baseline.py).
+The [integration project](https://github.com/johnhenning/robotics-lab) coordinates
+the stack. Keep the package usable without sibling checkouts. Research use only.
+
+## Run the integration fixture
+
+Check out the other nine new packages beside this project and run
+`sh run-corridor.sh`. Start with a fresh reports/corridor.rrd path.
+The script installs sibling packages into a temporary uv overlay. It checks
+60 scripted observations per layout and records the scans in Rerun. The
+obstacle moves into the route on the second pass. Prediction, controller
+and deadline fixtures run separately. They do not measure performance.
+The simulator supplies known poses. The next step is to substitute an
+estimator and assess tracking independently of the route decision.
+
+## Projects
+
+- [robotics-core](https://github.com/johnhenning/robotics-core) — Shared timing, coordinate frames and data contracts for robotics
+- [robotics-sim](https://github.com/johnhenning/robotics-sim) — Headless simulation, synthetic sensors and robot environments
+- [robotics-viz](https://github.com/johnhenning/robotics-viz) — Rerun recordings and robot telemetry visualization
+- [robotics-bench](https://github.com/johnhenning/robotics-bench) — Reproducible robotics experiments and performance metrics
+- [perception-lab](https://github.com/johnhenning/perception-lab) — Scene perception, geometry and object tracking
+- [prediction-lab](https://github.com/johnhenning/prediction-lab) — Motion forecasting and uncertainty for dynamic scenes
+- [reasoning-lab](https://github.com/johnhenning/reasoning-lab) — Task decisions and recovery under uncertainty
+- [motion-planning-lab](https://github.com/johnhenning/motion-planning-lab) — Geometric planning and trajectory feasibility
+- [control-lab](https://github.com/johnhenning/control-lab) — Feedback control and simulation-based controller evaluation
+- [slam-lab](https://github.com/johnhenning/slam-lab) — State estimation and [system design](https://github.com/johnhenning/slam-lab/blob/main/docs/ROBOTICS_ARCHITECTURE.md)
