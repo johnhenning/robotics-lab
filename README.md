@@ -44,3 +44,24 @@ estimator and assess tracking independently of the route decision.
 - [motion-planning-lab](https://github.com/johnhenning/motion-planning-lab) — Geometric planning and trajectory feasibility
 - [control-lab](https://github.com/johnhenning/control-lab) — Feedback control and simulation-based controller evaluation
 - [slam-lab](https://github.com/johnhenning/slam-lab) — State estimation and [system design](https://github.com/johnhenning/slam-lab/blob/main/docs/ROBOTICS_ARCHITECTURE.md)
+
+## Scheduled corridor
+
+Run `sh run-scheduled.sh edf` or `sh run-scheduled.sh fixed` with the
+[robotics-runtime](https://github.com/johnhenning/robotics-runtime) and
+other sibling checkouts on main. Requires C++20. The original fixture
+remains available without this extension.
+
+Each layout runs a 30 Hz MuJoCo range task and 100 Hz decision task on
+one cooperative lane. A control tick can precede the initial scan. Missing
+or stale simulation data yields observe. The example computes illustrative
+speed requests. It never applies them to the scripted sensor. Logical
+simulation time drives freshness while actual steady time drives misses.
+Each periodic job has a deadline, including the last. Logs and recordings
+are written after dispatch to fresh reports directories. This checks
+integration under load and gives no control safety guarantee.
+
+A disposable scan warms the simulator before each layout. Its wall time
+is printed separately. Each measured callback still performs ray queries.
+The new scene is constructed in the first measured scan. A late callback
+cannot be preempted. Deadline misses include its effect on later jobs.
