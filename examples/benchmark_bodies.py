@@ -1,0 +1,119 @@
+"""Measure complete Studio body episodes, excluding reset, pacing and network I/O."""
+
+import argparse
+import json
+import platform
+import time
+from collections import defaultdict
+from pathlib import Path
+from statistics import fmean
+from typing import Any
+
+import gymnasium
+import mujoco
+import numpy as np
+from worker import Body
+
+type Record = dict[str, Any]
+
+
+def trial(
+    mode: str, policy: str, backend: str, seed: int, effort: float
+) -> tuple[Record, list[float]]:
+    episode = Body(mode, seed, dict(policy=policy, backend=backend, effort=effort))
+    times = []
+    try:
+        frame = episode.step()
+        y = frame["body"][1]
+        while not frame["done"]:
+            start = time.perf_counter_ns()
+            frame = episode.step()
+            times.append((time.perf_counter_ns() - start) / 1e6)
+        return dict(
+            mode=mode,
+            policy=policy,
+            backend=backend,
+            seed=seed,
+            effort=effort,
+            steps=frame["steps"],
+            outcome=frame["done"],
+            reward=frame["episode_return"],
+            forward_m=frame["forward_m"],
+            lateral_m=abs(frame["body"][1] - y),
+            actor_sha256=frame.get("actor_sha256"),
+            p95_ms=float(np.percentile(times, 95)),
+        ), times
+    finally:
+        episode.close()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--start", type=int, default=301)
+    parser.add_argument("--count", type=int, default=20)
+    parser.add_argument("--effort", type=float, nargs="+", default=[0.3])
+    parser.add_argument(
+        "--backends", choices=("cpp", "python"), nargs="+", default=["cpp", "python"]
+    )
+    parser.add_argument(
+        "--tasks",
+        choices=("ant", "swimmer", "humanoid"),
+        nargs="+",
+        default=["ant", "swimmer"],
+        help="Humanoid requires both verified local actors.",
+    )
+    args = parser.parse_args()
+    if args.count < 1 or args.start < 0 or args.output.exists():
+        parser.error("Choose a fresh output, nonnegative start and positive count")
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    results: list[Record] = []
+    summaries: list[Record] = []
+    for mode in args.tasks:
+        for policy in ("tqc", "ppo") if mode == "humanoid" else ("wave", "gait"):
+            for effort in [0.3] if mode == "humanoid" else args.effort:
+                elapsed: dict[str, list[float]] = defaultdict(list)
+                grouped: dict[str, list[Record]] = defaultdict(list)
+                for seed in range(args.start, args.start + args.count):
+                    for backend in args.backends if seed % 2 else reversed(args.backends):
+                        row, times = trial(mode, policy, backend, seed, effort)
+                        grouped[backend].append(row)
+                        results.append(row)
+                        elapsed[backend].extend(times)
+                for backend, rows in grouped.items():
+                    t = elapsed[backend]
+                    summary = dict(
+                        mode=mode,
+                        policy=policy,
+                        backend=backend,
+                        effort=effort,
+                        episodes=len(rows),
+                        falls=sum(r["outcome"] == "terminated" for r in rows),
+                        **{
+                            k: fmean(r[k] for r in rows)
+                            for k in ("steps", "reward", "forward_m", "lateral_m")
+                        },
+                        frames=len(t),
+                        p50_ms=float(np.percentile(t, 50)),
+                        p95_ms=float(np.percentile(t, 95)),
+                        p99_ms=float(np.percentile(t, 99)),
+                        worker_fps=1000 / fmean(t),
+                        misses_30hz=sum(ms > 1000 / 30 for ms in t),
+                    )
+                    summaries.append(summary)
+                    print(json.dumps(summary, allow_nan=False), flush=True)
+    report = dict(
+        python=platform.python_version(),
+        platform=platform.platform(),
+        gymnasium=gymnasium.__version__,
+        mujoco=mujoco.__version__,
+        numpy=np.__version__,
+        summaries=summaries,
+        runs=results,
+    )
+    with args.output.open("x") as stream:
+        json.dump(report, stream, indent=2, allow_nan=False)
+
+
+if __name__ == "__main__":
+    main()
