@@ -2,13 +2,30 @@
 
 For a new checkout, first [build and run the stack](./builds.md).
 
-Open `/robolab` and select **Live**. Check the source above the page title
-before touching the controls. Everyone connected to this server shares one
-live simulation. **Pause**, **Reset** and configuration changes affect that
-session for everyone. All robot commands act in simulation.
+Open `/robolab` and select **Simulation**. Check the source above the page
+title before using the controls. All robot commands act in simulation.
 
 For setup, see the [quickstart](quickstart.md). To inspect a run without
 changing the shared session, open [Recordings](replay.md).
+
+## Choose an experiment
+
+Use these paths on the private gateway. On a standalone Studio server,
+drop the `/robolab` prefix. Opening a page leaves the running simulation
+alone. A setup page shows the available settings until you choose **Load**.
+
+| Simulation page | What to try |
+|---|---|
+| `/robolab/simulation/warehouse` | [Follow a cart through a crossing](#follow-a-warehouse-crossing) and inspect its safety decisions. |
+| `/robolab/simulation/driving` | [Compare sensing modes](#drive-through-traffic) on the same road. |
+| `/robolab/simulation/locomotion` | [Change the robot, policy or payload](#try-an-articulated-robot) and compare motion. |
+| `/robolab/simulation/grasping` | [Transfer a block](#compare-tabletop-policies) with the simulated SCARA arm. |
+| `/robolab/simulation/vla` | [Run a language-conditioned policy](#try-smolvla-on-libero-spatial) on a simulated Franka Panda. |
+
+The first four pages share one live episode across all browsers. **Pause**
+affects everyone. **Load**, **Apply and reset** and **Reset** replace the
+episode. Save it before switching. **VLA policies** has a separate shared
+job and timeline. Resetting either simulation leaves the other running.
 
 ## Drive through traffic
 
@@ -933,20 +950,30 @@ To add a step, update the parser
 in `reasoning_lab.instructions`, the scene checks and runner in
 `examples/missions.py` or `examples/route_mission.py`, and the mission tests.
 
-### Try SmolVLA on LIBERO Spatial
+### Try VLA policies on LIBERO Spatial {#try-smolvla-on-libero-spatial}
 
-Open **SmolVLA · Franka Panda** in Live when the optional worker is
-enabled. This lab runs independently of the Studio player.
+Open **Simulation → VLA policies**. The old `/simulation#vla` link still
+opens this page under the same mount path. Start with **SmolVLA** on
+**Mac mini**. Change **Model** to see the available **Run on** targets.
+An unavailable policy has no configured worker.
+
+| Model and CLI ID | Policy inputs in addition to text | Action |
+|---|---|---|
+| [SmolVLA](https://huggingface.co/lerobot/smolvla_libero) `smolvla` | Overhead and wrist RGB, arm state | Relative motion |
+| [π₀.₅](https://huggingface.co/lerobot/pi05_libero_finetuned_v044) `pi05` | Overhead and wrist RGB, arm state | Relative motion |
+| [X-VLA](https://huggingface.co/lerobot/xvla-libero) `xvla` | Overhead and wrist RGB, arm pose | Absolute pose |
+| [OpenVLA 7B](https://huggingface.co/openvla/openvla-7b-finetuned-libero-spatial) `openvla` | Overhead RGB only | Relative motion |
 
 1. Choose **Scene** and **Seed**. Scenes 0–9 describe the black bowl’s
    starting location, including **Table center** (2), **Top drawer** (4)
    and **On stove** (7). **Use example** restores the scene instruction.
-2. Choose **Start run**. SmolVLA receives your text directly without
+2. Choose **Start run**. The policy receives your text directly without
    plan preview. LIBERO scores the selected scene’s fixed goal even
    when your text requests something else.
 3. Inspect **Overhead**, **Wrist** and the seven action channels. Use the
    lab’s **Pause**, **Resume** or **Cancel**. Drag the slider to inspect
-   a captured frame and choose **Latest** to follow the run again.
+   a captured frame and choose **Latest** to follow the run again. The
+   [frame units](http.md#libero-jobs) depend on the selected policy.
 
 One shared job runs at a time. The eight-minute budget includes pauses.
 Use **Download run · JSON** to save both camera previews, tool state,
@@ -954,13 +981,12 @@ actions, timing, task and policy revision after the run. Starting another job re
 
 ### Enable the optional worker
 
-Review the [LeRobot SmolVLA guide](https://huggingface.co/docs/lerobot/en/smolvla).
-The [LIBERO policy](https://huggingface.co/lerobot/smolvla_libero) and
-[SmolVLM2 model](https://huggingface.co/HuggingFaceTB/SmolVLM2-500M-Video-Instruct)
-list [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
-Review the [LIBERO code license](https://github.com/Lifelong-Robot-Learning/LIBERO/blob/master/LICENSE)
-and [scene assets](https://huggingface.co/datasets/lerobot/libero-assets/tree/main)
-separately.
+Before downloading, check available storage, the selected model cards,
+the [LIBERO code license](https://github.com/Lifelong-Robot-Learning/LIBERO/blob/master/LICENSE)
+and [scene assets](https://huggingface.co/datasets/lerobot/libero-assets/tree/main).
+Review the [Gemma terms](https://ai.google.dev/gemma/terms) for π₀.₅
+and the [Llama 2 license](https://www.llama.com/llama2/license/) for OpenVLA.
+Prepare only the models you can use. Keep the cache outside source control.
 
 Run setup as the Studio user. Preparation downloads pinned resources
 into the local cache. The worker uses a separate Python 3.12 environment
@@ -968,7 +994,7 @@ in `vla/.venv` and runs offline. Studio stays on Python 3.14.
 
 ```sh
 cd vla
-uv run prepare.py
+uv run prepare.py --models smolvla
 cd ..
 export ROBOLAB_VLA_WORKER="$PWD/vla"
 uv run robolab check vla-jobs
@@ -987,8 +1013,72 @@ uv run rollout.py --device mps --task 0 --seed 41 --output ../reports/bowl.json
 uv run benchmark.py --device mps --seed 41
 ```
 
-The job check uses a test subprocess. Omit `--legacy-only` when running
+The job check uses test subprocesses. Omit `--legacy-only` when running
 with the warehouse supervisor.
+
+#### Add a Linux GPU worker
+
+Use an x86-64 Linux host with a CUDA-capable NVIDIA GPU, compatible driver,
+EGL, `flock` from util-linux and uv. Copy the matching `vla` sources, `pyproject.toml` and `uv.lock`
+to the worker host. The fixed SSH path `~/.robotics-lab/vla/worker`
+can be a symlink to a versioned worker directory. As the SSH user,
+create the environment there and test the desired policies. For example, to
+compare SmolVLA with X-VLA, run the following on Linux.
+
+```sh
+cd ~/.robotics-lab/vla/worker
+uv sync
+export MUJOCO_GL=egl PYOPENGL_PLATFORM=egl
+uv run prepare.py --models smolvla xvla
+uv run check_simulator.py
+uv run rollout.py --model xvla --device cuda --task 2 --seed 41
+```
+
+To add `pi05` or `openvla`, prepare and test each ID the same way.
+On the Studio host, configure an SSH alias for the worker account and
+verify that `ssh -T -o BatchMode=yes gpu-worker true` succeeds. Replace
+`gpu-worker` with that alias. From the `robotics-lab` root, set these
+variables in the Studio service environment and restart it.
+
+```sh
+export ROBOLAB_VLA_WORKER="$PWD/vla"
+export ROBOLAB_VLA_SSH_HOST=gpu-worker
+export ROBOLAB_VLA_TESTBENCH=smolvla,xvla
+```
+
+The comma-separated list advertises **Testbench** only for the named
+policies. Omit it for local SmolVLA alone. Studio starts the remote
+`.venv/bin/python` over SSH with CUDA, EGL and offline inference enabled.
+The model ID, scene, seed and text travel through standard input. No
+additional web listener is needed. The remote supervisor releases the
+GPU when you cancel, disconnect or reach the eight-minute limit. Studio
+reserves the worker using `../benchmark.lock`. Run standalone benchmarks
+outside Studio jobs or use the same lock to prevent competing for memory.
+
+#### Compare matched runs
+
+In the prepared Linux worker directory, keep the EGL settings above.
+Choose a fresh report directory. The following commands use two scenes
+and one seed per model. Omit `--tasks` to evaluate all ten scenes.
+
+```sh
+mkdir -p ../reports/paired
+uv run benchmark.py --device cuda --model smolvla --tasks 2 7 --seeds 41 > ../reports/paired/smolvla.jsonl
+uv run benchmark.py --device cuda --model xvla --tasks 2 7 --seeds 41 > ../reports/paired/xvla.jsonl
+uv run compare.py ../reports/paired/smolvla.jsonl ../reports/paired/xvla.jsonl
+```
+
+Use one complete benchmark log per policy. The comparator checks each
+seed and task, prompt, initial observation hash, scene revision, software
+versions and device. Its JSON includes the input file hashes, per-episode
+outcomes and original model summaries. Compare success and steps first.
+`hz` measures simulated steps per wall second. `median_ms` and `p95_ms`
+measure policy inference per action chunk. `chunks_late` counts chunks
+that took longer than their horizon at 20 Hz. Model loading is timed separately.
+The CUDA worker resets the policy’s random stream at the start of every
+episode, just like the benchmark. Local SmolVLA rollouts retain the original
+Mac and CPU initialization sequence for replay compatibility. A fixed seed
+cannot guarantee identical actions across different devices or package versions.
 
 ### Mission and worker API
 
@@ -999,5 +1089,4 @@ Read `GET /api/state` for `instructions`, `engines`, `learned` and `vla`.
 |---|---|
 | `/api/control` | Preview with `op=plan`, current `generation`, `tick` from `frame.tick`, `engine=local` and `text` up to 240 characters. Check for `error` and review `steps`. |
 | `/api/control` | Execute with `op=execute` and the returned `generation`, `tick` and single-use `id`. Follow `frame.mission`. Stop with `op=cancel` and current `generation`. |
-| `/api/vla` | Start with `op=start`, `task` 0–9, `seed` 0–999999 and one printable line of `text` up to 180 characters. |
-| `/api/vla` | Poll with `op=status` for `id`, `status`, `count`, `frame` and `reason`. Include `id` and a captured `tick` to seek. Send `pause`, `resume` or `cancel` as `op` with the active job’s `id`. Use `op=export` with the completed job’s `id` for all frames. |
+| `/api/vla` | Read `op=status` for the model catalog. Use a listed `model` and `host` pair to [start, inspect and export a LIBERO job](http.md#libero-jobs). |

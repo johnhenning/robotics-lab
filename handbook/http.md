@@ -1,11 +1,9 @@
 # Studio HTTP API
 
-Studio serves one shared simulation per process. Each browser handles
-replay independently. Reading state leaves the simulation unchanged.
-A control request changes the shared session or writes a recording.
-
-
-[Instructions and SmolVLA](./studio.md#mission-and-worker-api) describes how to preview a plan, execute it and review a separate LIBERO simulation. Both features are optional.
+Studio serves one shared episode and an optional, independent LIBERO job
+per process. Each browser handles replay independently. Reading state
+leaves the simulation unchanged. See [mission instructions](studio.md#mission-and-worker-api)
+for previewing and executing a plan on the shared episode.
 
 ## Connect to Studio
 
@@ -19,6 +17,13 @@ and supplies the authenticated `Tailscale-User-Login`. The server requires
 the configured owner from `ROBOTICS_STUDIO_OWNER` and an HTTPS `--origin`.
 The proxy must discard client-supplied identity headers. Never supply
 them yourself. There is no separate Studio API token.
+
+The [experiment pages](studio.md#choose-an-experiment) accept direct GET
+requests at `/simulation/warehouse`, `/simulation/driving`,
+`/simulation/locomotion`, `/simulation/grasping` and `/simulation/vla`.
+The browser still recognizes `/simulation#vla`. Navigation leaves both
+simulations unchanged. `POST /api/control` manages the shared episode.
+`POST /api/vla` manages the separate policy job.
 
 ## Read current state and events
 
@@ -46,6 +51,7 @@ Use a recording when you need every saved frame.
 | `generation`, `sequence` | Episode revision for commands and update counter for this process. Reset increments both. |
 | `mode`, `seed`, `target`, `options` | Active scenario, seed, worker and settings. |
 | `environments`, `targets`, `policies` | Available modes, configured workers and advertised learned policies. |
+| `instructions`, `engines`, `learned`, `vla` | Mission availability, instruction engines, learned tabletop policy and optional LIBERO worker. Query `/api/vla` for its separate catalog. |
 | `running`, `speed`, `error` | Clock active, pacing multiplier and worker failure flag. |
 | `frame` | Latest sample including episode `run_id`, elapsed seconds `t` and optional terminal outcome `done`. |
 
@@ -105,8 +111,8 @@ experiment for the full-resolution sensor inputs.
 `supervision` announces support on the local Mac mini warehouse. On that
 target the options include `safety` (`supervised` or `legacy`) and `reasoning`
 (`baseline` or `agent`). Agent mode requires supervision. Omit both keys
-for Testbench and body tasks. Remote execution does not accept model names
-or prompts. The optional Apple model runs only in offline CLI episodes.
+for Testbench and body tasks. The remote warehouse worker accepts no model
+names or prompts. The optional Apple decision model runs in offline CLI episodes.
 
 | Frame field | Time and meaning |
 |---|---|
@@ -189,6 +195,52 @@ within a process. Other clients can still change the same episode.
 | `save` | Save a snapshot and return metadata. Other successful commands return the updated state. |
 
 See [Studio controls](studio.md) for worker and environment restrictions.
+
+## LIBERO jobs
+
+Check `vla` in `GET /api/state`. If false, the worker is unavailable and
+`POST /api/vla` returns 404. Use the [same three headers](#step-an-isolated-simulation)
+and 1024-byte JSON limit as `/api/control`. VLA jobs use their own `id`.
+Omit the shared episode’s `generation`.
+
+First send `{"op":"status"}`. The `models` array lists each `id`,
+display `label` and allowed `hosts`. An empty list means unavailable.
+Choose an advertised pair. `model` defaults to `smolvla` and `host` to
+`local`. The [optional Linux worker](studio.md#add-a-linux-gpu-worker)
+uses `testbench`. For example, when X-VLA is enabled there, send this body.
+
+```json
+{
+  "op": "start", "model": "xvla", "host": "testbench", "task": 7, "seed": 41,
+  "text": "pick up the black bowl on the stove and place it on the plate"
+}
+```
+
+Use integer `task` 0–9, integer `seed` 0–999999 and a nonblank, printable
+instruction up to 180 characters. Success follows the selected scene’s
+goal. Only one job can run at a time. Export the last trace before a new
+start replaces it.
+
+| `op` | Request and response |
+|---|---|
+| `start` | Returns the new job `id` and `starting` status. The first frame may still be pending. |
+| `status` | Read the latest `frame` or include `id` and a zero-based `tick` below `count` to inspect a captured frame. `actions` lists the trace so far. |
+| `pause`, `resume`, `cancel` | Include the active job’s `id`. Pauses count toward the eight-minute wall limit. |
+| `export` | Include the finished job’s `id`. Returns metadata and all captured `frames` when at least one is available. |
+
+Responses identify `model`, `host` and `status`. Status can be `idle`,
+`starting`, `running`, `paused`, `success`, `timeout`, `cancelled` or
+`failed`. Inspect `reason` after a failure. Each frame reports `tick`,
+`t` in seconds, `backend`, `revision` and `inference_ms`. A zero inference
+time can mean the worker reused a command from a previous chunk.
+
+`frame.libero` includes `overhead` and `wrist` as base64 PNGs, `success`,
+`state`, `control_mode` and the seven values in `action`. State contains
+tool XYZ in metres, a rotation vector in radians and two finger positions
+in metres. Relative actions contain six normalized motion commands and
+grip, each in [−1, 1]. X-VLA uses absolute XYZ in metres, a rotation
+vector in radians and grip. The server checks component magnitudes
+against 2 m, 3.15 rad and 1 respectively. Tick zero precedes the first action.
 
 ## Handle errors
 
