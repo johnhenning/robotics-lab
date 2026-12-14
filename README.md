@@ -207,3 +207,5 @@ for simulation only. It contains no physical robot controls.
 See the [validation ledger](docs/VALIDATION.md) for the paced trials.
 
 The optional [private gateway](examples/gateway/README.md) mounts this studio alongside other trusted apps on one HTTPS origin.
+
+See [interactive experiments](docs/STUDIO.md) for execution targets, actuator controls, and paired sensor previews.

@@ -3,10 +3,12 @@
 import argparse
 import json
 import os
+from functools import partial
 from pathlib import Path
 
 from navigation import Episode
-from robotics_viz.studio import Library, serve
+from robotics_viz.studio import Library, Target, serve
+from worker import Remote, local
 
 
 def main() -> None:
@@ -16,6 +18,8 @@ def main() -> None:
     parser.add_argument("--origin", default="", help="HTTPS origin of a trusted Serve proxy")
     parser.add_argument("--source", help="Label for a batch of trusted navigation logs")
     parser.add_argument("--ingest", nargs="+", type=Path, help="Import JSON logs and exit")
+    parser.add_argument("--testbench", help="Trusted SSH alias for a preinstalled worker")
+    parser.add_argument("--previews", type=Path, help="Paired sensor preview directory")
     args = parser.parse_args()
     if args.ingest:
         if not args.source:
@@ -29,7 +33,18 @@ def main() -> None:
     owner = os.environ.get("ROBOTICS_STUDIO_OWNER", "") if args.origin else ""
     if args.origin and not owner:
         parser.error("Set ROBOTICS_STUDIO_OWNER for remote access")
-    serve(Episode, args.recordings, args.port, origin=args.origin, login=owner)
+    targets: dict[str, Target] = {"Mac mini": local}
+    if args.testbench:
+        targets["Testbench"] = partial(Remote, args.testbench)
+    serve(
+        Episode,
+        args.recordings,
+        args.port,
+        origin=args.origin,
+        login=owner,
+        targets=targets,
+        previews=args.previews,
+    )
 
 
 if __name__ == "__main__":

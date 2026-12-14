@@ -39,6 +39,7 @@ class Navigator:
         self.history: dict[int, list[tuple[int, tuple[float, float]]]] = defaultdict(list)
         self.pose = Gaussian([START[0] + 0.085, -0.07], np.eye(2) * 0.12**2, 0)
         self.goal = GOAL
+        self.speed_cap = 1.05
 
     def observe(self, obs: Observation) -> dict[str, Any]:
         ns = round(obs.tick * 1e9 / HZ)
@@ -85,7 +86,11 @@ class Navigator:
         route = self.planner.plan((x, y), self.goal, objects, deviation)
         target = route.waypoint
         reason = decide(localized=deviation < 0.2, blocked=route.decision == "detour")
-        vx, vy = limit(proportional(target[0] - x, 2.8, 2.0), proportional(target[1] - y, 2.8, 2.0))
+        vx, vy = limit(
+            proportional(target[0] - x, 2.8, 2.0),
+            proportional(target[1] - y, 2.8, 2.0),
+            self.speed_cap,
+        )
         decision = route.decision
         if reason == "relocalize":
             vx = vy = 0.0
