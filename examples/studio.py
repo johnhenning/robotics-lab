@@ -28,7 +28,9 @@ def main() -> None:
         library = Library(args.recordings)
         for path in args.ingest:
             record = json.loads(path.read_bytes())
-            meta = library.save(record["mode"], record["seed"], record["frames"], args.source)
+            meta = library.save(
+                record["mode"], record["seed"], record["frames"], args.source, record.get("config")
+            )
             print(path.name, meta["id"])
         return
     owner = os.environ.get("ROBOTICS_STUDIO_OWNER", "") if args.origin else ""

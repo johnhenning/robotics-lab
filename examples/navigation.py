@@ -13,9 +13,9 @@ from typing import Any
 
 import numpy as np
 from control_lab import PID, lqr, mpc, proportional
-from motion_planning_lab import astar, blocked
+from motion_planning_lab import astar, blocked, conservative_astar
 from perception_lab import OccupancyGrid, ScanTracker
-from prediction_lab import predict
+from prediction_lab import closest_approach, predict
 from prediction_lab.risk import trajectory_risk
 from reasoning_lab import NavigationTask, decide
 from robotics_belief import Gaussian, nees
@@ -23,7 +23,7 @@ from robotics_core import Stamp
 from robotics_core.transport import Channel
 from robotics_sim.crossing import GOAL, HZ, LENGTH, PRIOR, START, WALL, Crossing, Observation
 
-from robotics_lab.navigation import Object, Planner, limit
+from robotics_lab.navigation import Object, Planner, Route, limit
 
 MODES = {
     "crossing": (True, True),
@@ -45,6 +45,9 @@ class Navigator:
         self.grid = OccupancyGrid()
         self.task = NavigationTask(["goal"], max_recovery_ticks=HZ * 18 + 1)
         self.controller = "baseline"
+        self.guidance = "local"
+        self.threat_id: int | None = None
+        self.escape: tuple[float, int] | None = None
         self.pid = [PID(2.8, 0.06, 0.025, 2.0) for _ in range(2)]
 
     def velocity(self, axis: int, value: float, target: float) -> float:
@@ -123,6 +126,60 @@ class Navigator:
         mark("Forecast")
         deviation = 2 * float(np.sqrt(np.trace(self.pose.cov)))
         route = self.planner.plan((x, y), self.goal, objects, deviation)
+        # Compare holding with short lateral escapes when the cart is in a crossing path.
+        # Use the estimated state and visible tracks, never simulator actor positions.
+        if self.guidance == "interactive" and route.decision == "yield":
+            moving_tracks = [
+                tr for tr in tracks if tr.velocity is not None and hypot(*tr.velocity) > 0.19
+            ]
+
+            def gap(velocity: tuple[float, float], hazard: int | None = None) -> float:
+                return min(
+                    (
+                        closest_approach(
+                            (x, y),
+                            velocity,
+                            tr.position,
+                            tr.velocity,
+                            horizon_s=1.5,
+                            radius_m=0.55 + deviation,
+                        ).clearance_m
+                        for tr in moving_tracks
+                        if hazard is None or tr.track_id == hazard
+                    ),
+                    default=10.0,
+                )
+
+            conflict = route.hazard if gap((0.0, 0.0), route.hazard) < 0 else None
+            if self.escape and abs(self.escape[0] - x) >= 0.72:
+                self.escape = None
+            if len(scan) >= 120 and (
+                self.escape or (conflict is not None and conflict == self.threat_id)
+            ):
+                candidates = []
+                for sign in (1, -1):
+                    # Reject a blocked corridor, even if the previous tick chose this side.
+                    if np.any(
+                        (scan[:, 0] * sign > 0)
+                        & (scan[:, 0] * sign < 1.25)
+                        & (np.abs(scan[:, 1]) < 0.40)
+                    ):
+                        continue
+                    clearance = gap((sign * self.speed_cap, 0.0))
+                    if clearance > 0:
+                        candidates.append(
+                            (bool(self.escape and sign == self.escape[1]), clearance, sign)
+                        )
+                if candidates:
+                    _, _, sign = max(candidates)
+                    route = Route("clear_lane", (x + sign, y), route.hazard)
+                    if not self.escape or self.escape[1] != sign:
+                        self.escape = (x, sign)
+            self.threat_id = conflict
+        else:
+            self.threat_id = None
+        if route.decision != "clear_lane":
+            self.escape = None
         target = route.waypoint
         reason = decide(localized=deviation < 0.2, blocked=route.decision == "detour")
         mark("Planning")
@@ -154,7 +211,8 @@ class Navigator:
         for key, path in forecasts.items():
             ego = [(f.target_ns, (x + vx * f.horizon_s, y + vy * f.horizon_s)) for f in path]
             risks[str(key)] = trajectory_risk([(1.0, path)], ego, 0.47, ego_sigma_m=deviation / 2)
-        candidate = astar((x, y), self.goal, cells, margin=0.08 + deviation)
+        planner = conservative_astar if self.guidance == "interactive" else astar
+        candidate = planner((x, y), self.goal, cells, margin=0.08 + deviation)
         task = self.task.tick(
             ns,
             localized=deviation < 0.2,
@@ -163,6 +221,7 @@ class Navigator:
         )
         mark("Shadow")
         return dict(
+            guidance=self.guidance,
             controller=self.controller,
             occupied=cells,
             candidate=[[round(a, 4), round(b, 4)] for a, b in candidate],
@@ -170,6 +229,7 @@ class Navigator:
             cov=self.pose.cov.tolist(),
             advisory=reason,
             reason={
+                "clear_lane": "Projected conflict while stationary",
                 "yield": "Predicted conflict",
                 "brake": "Near return",
                 "arrived": "Goal tolerance",
@@ -304,8 +364,29 @@ class Episode:
         self.agent.channel.close()
 
 
-def trial(mode: str, seed: int, paced: bool) -> dict[str, Any]:
-    episode = Episode(mode, seed)
+def trial(
+    mode: str,
+    seed: int,
+    paced: bool,
+    *,
+    guidance: str = "local",
+    controller: str = "baseline",
+    obstacle: str = "scenario",
+    spin_ns: int = 0,
+) -> dict[str, Any]:
+    if guidance not in ("local", "interactive") or controller not in (
+        "baseline",
+        "gentle",
+        "pid",
+        "lqr",
+        "mpc",
+    ):
+        raise ValueError("Unknown planner or controller")
+    if spin_ns and not paced:
+        raise ValueError("Spin requires paced execution")
+    episode = Episode(mode, seed, obstacle=obstacle)
+    episode.agent.guidance = guidance
+    episode.agent.controller = controller
     frames = []
 
     def update(i: int) -> None:
@@ -318,7 +399,9 @@ def trial(mode: str, seed: int, paced: bool) -> dict[str, Any]:
             from robotics_runtime import Task, run
             from robotics_runtime.telemetry import summarize
 
-            events = run([Task(33333333, HZ * 18 + 1, update, budget_ns=15_000_000)])
+            events = run(
+                [Task(33333333, HZ * 18 + 1, update, budget_ns=15_000_000)], spin_ns=spin_ns
+            )
             timings = [e._asdict() for e in events[: len(frames)]]
         else:
             while not frames or not frames[-1]["done"]:
@@ -340,7 +423,16 @@ def trial(mode: str, seed: int, paced: bool) -> dict[str, Any]:
                 misses=sum(t["missed"] for t in timings),
                 ready_p99_ms=float(np.percentile(ready, 99)),
             )
-        return dict(mode=mode, seed=seed, frames=frames, summary=summary, timings=timings)
+        config = dict(
+            guidance=guidance,
+            controller=controller,
+            obstacle=obstacle,
+            spin_ns=spin_ns,
+            paced=paced,
+        )
+        return dict(
+            mode=mode, seed=seed, config=config, frames=frames, summary=summary, timings=timings
+        )
     finally:
         episode.close()
 
@@ -351,11 +443,29 @@ if __name__ == "__main__":
     parser.add_argument("--paced", action="store_true")
     parser.add_argument("--seeds", nargs="+", type=int, default=[41])
     parser.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
+    parser.add_argument("--guidance", choices=("local", "interactive"), default="local")
+    parser.add_argument(
+        "--controller", choices=("baseline", "gentle", "pid", "lqr", "mpc"), default="baseline"
+    )
+    parser.add_argument(
+        "--obstacle",
+        choices=("scenario", "seeded", "center", "clear", "north", "south"),
+        default="scenario",
+    )
+    parser.add_argument("--spin-ns", type=int, default=0)
     args = parser.parse_args()
     args.output.mkdir(parents=True)
     for mode in args.modes:
         for seed in args.seeds:
-            record = trial(mode, seed, args.paced)
+            record = trial(
+                mode,
+                seed,
+                args.paced,
+                guidance=args.guidance,
+                controller=args.controller,
+                obstacle=args.obstacle,
+                spin_ns=args.spin_ns,
+            )
             with (args.output / f"{mode}-{seed}.json").open("x") as output:
                 json.dump(record, output, allow_nan=False, separators=(",", ":"))
             print(mode, seed, record["summary"], flush=True)

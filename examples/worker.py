@@ -116,6 +116,7 @@ def local(mode: str, seed: int, options: Record) -> Body | Episode:
         seed,
         **{k: options[k] for k in ("noise", "dropout", "delay", "obstacle") if k in options},
     )
+    run.agent.guidance = options.get("guidance", "local")
     run.agent.controller = options.get("controller", "baseline")
     run.agent.goal = (run.agent.goal[0], options["goal"])
     run.agent.speed_cap = options["cap"]
