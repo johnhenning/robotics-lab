@@ -22,7 +22,9 @@ class Route:
 class Planner:
     """Keep a stationary obstruction in memory while passing it."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, pass_memory: bool = False) -> None:
+        self.pass_memory = pass_memory
+        self._passed_direction: int | None = None
         self.box: tuple[float, float] | None = None
         self.side = 1
 
@@ -48,10 +50,25 @@ class Planner:
         if self.box:
             bx, by = self.box
             ahead = (bx - x) * direction
-            if ahead > -1.55 and (goal[0] - bx) * direction > -1.25 and ahead < 3.8:
+            # Seeing the far face can shift the estimated center after passing.
+            # Only suppress detour re-entry. Moving tracks still get checked below.
+            if self.pass_memory:
+                if self._passed_direction != direction or ahead > -1.0 or margin >= 0.2:
+                    self._passed_direction = None
+                if ahead <= -1.55 and margin < 0.2:
+                    self._passed_direction = direction
+            if (
+                self._passed_direction is None
+                and -1.55 < ahead < 3.8
+                and (goal[0] - bx) * direction > -1.25
+            ):
                 side_y = max(-1.95, min(1.95, by + self.side * (1.23 + margin)))
                 near = bx - direction * 1.42
                 target = near if (near - x) * direction > 0.15 else bx + direction * 1.58
+                # Once alongside, track the exit lane without braking for an
+                # intermediate point just 3 cm past the release threshold.
+                if self.pass_memory and ahead <= 0 and (goal[0] - target) * direction > 0:
+                    target = goal[0]
                 wp = (target, side_y)
                 decision = "detour"
         length = max(1e-5, dist(xy, wp))
