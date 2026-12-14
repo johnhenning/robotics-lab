@@ -52,6 +52,38 @@ has an independent video clock. Some inspectors need the warehouse cart.
 | **Benchmarks** `/robolab/benchmarks` | Compare the current history with a saved recording through the same simulation time. |
 | **Compute** `/robolab/compute` | Verify the execution target and run ID. Server CPU and load describe the orchestrator. Remote utilization is unavailable. |
 
+## Change a method in Studio
+
+Select **Live**, **Mac mini** and a **Warehouse** scene. Save the current
+run first. In an inspector choose a method under **Live warehouse**. Visit
+other inspectors to change several stages together. **Apply and reset**
+starts a shared episode with the whole set. Check **Active** and step
+forward. The worker confirms the selected methods on every observation.
+The Testbench and articulated simulations have different capabilities.
+
+| Inspector | Methods that change the warehouse episode |
+| --- | --- |
+| SLAM | Median or trimmed mean wall registration |
+| Belief | Gaussian or robust measurement updates |
+| Perception | Standard, noise-calibrated or fixed-gap segmentation |
+| Prediction | Adaptive, linear or quadratic track forecasts |
+| Planning | Reactive or pass-memory detours and a crossing response |
+| Reasoning | Baseline or search agent with a supervised command gate |
+| Control | Baseline, gentle, PID, LQR or MPC and safety mode |
+
+The pose update changes the mean used for world coordinates and the
+covariance used for planning clearance. Try disabling all range returns
+from the initial frame and check the localization decision. The risk
+estimate and A* path are diagnostics. The reactive planner uses track
+forecasts directly. Moving actors may still make contact.
+
+**Benchmark only** runs a separate seeded CPU experiment for the current
+page. Choose a package, check methods and select **Run comparison**. The
+browser remembers the last valid selection for each package. Use **Export
+JSON** to save metrics. On Runtime, Compute and Datasets these experiments
+compare scheduling, queue behavior or path simplification. They leave the
+active scheduler, replay timeline and remote workers unchanged.
+
 ## Inspect a supervised decision
 
 On **Mac mini**, choose **Warehouse crossing**. Set **Reasoning** to
@@ -126,6 +158,64 @@ context manager. Supply only a public identifier as the model name.
 The provider receives the two wait and detour costs, distance to the goal
 and elapsed wait ticks. It may choose `hold` or `replan`. The controller,
 manual override handling and planar gate remain local.
+
+### Compare local decision models
+
+Start a local [System One server](https://ollama.com/blog/ollama-now-supports-jev-style-decision-models)
+with the named model installed. From the integration checkout run
+
+```sh
+ROBOLAB_MODEL_PROVIDER=system-one ROBOLAB_MODEL_NAME=tev1:0.8b \
+  uv run examples/model_mission.py --compare
+```
+
+For a different local port set `ROBOLAB_MODEL_URL` to the loopback origin.
+The default is `http://127.0.0.1:11434`. Use a local model that supports
+typed choices. The Python SDK sends no API key on this route.
+The paired experiment uses seeds 41, 77, 137 and 503 in both the moved
+pallet and crossing scenes. It saves all 16 recordings and a paired summary
+under `reports/experiments`. Each model episode delegates at most four
+decisions, then uses lookahead. Check `policy_calls` and `fallback_choices`.
+On a recorded policy frame the inspector shows the two probabilities and
+provider confidence when available. Confidence scales differ between models.
+
+To test the [individual decision requests](https://github.com/johnhenning/reasoning-lab/blob/main/examples/compare_decisions.py),
+switch to the reasoning-lab checkout first.
+
+```sh
+cd ../reasoning-lab
+uv run ./examples/compare_decisions.py --model tev1:0.8b --output reports/decisions-41.json
+```
+
+Only the paired local simulation and single test runs are key-free by
+default. For a single hosted decision mission, use `typesafe`,
+`openai-decisions` or `google-decisions` with the corresponding
+`TYPESAFE_API_KEY`, `OPENAI_API_KEY` or `GOOGLE_API_KEY` outside the
+checkout. These APIs can incur charges. The hosted comparison script
+requires a separate opt-in. ChatGPT plan sign-in uses Responses.
+
+### Read the local decision benchmark
+
+On the Mac mini, two seeded sweeps (41 and 503) gave each model 268
+detour decisions via Pydantic AI and Ollama 0.40.22. Each received the
+classical agent's two estimated costs, distance and wait age. Match rate
+measures agreement with the lower-cost choice, favoring replanning on ties.
+The two sweeps share a cost grid. They vary distance and observation order.
+
+| Local model | Matches | Median ms | p95 ms | Over 33.33 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Tev1 4B Q4_K_M | 268 | 173.23 | 178.85 | 268 |
+| Tev1 0.8B BF16 | 251 | 25.36 | 56.79 | 58 |
+| Laya 421M typed BF16 | 158 | 24.17 | 28.43 | 0 |
+| Kev 0.8B MXFP8 | 110 | 19.25 | 57.46 | 23 |
+
+The reference step took 0.0034 ms at the median. The model times measure
+the additional Python call with HTTP transport, excluding one warmup per
+sweep and session setup. Kev always replanned and Laya always held.
+Both Tev1 variants reproduced the reference trajectories on the eight
+paired MuJoCo scenarios. All reached their goals under the four-call
+limit. Keep the local planner on the real-time path. These observations
+do not establish that a model can estimate costs or operate independently.
 
 ### Inspect decisions
 
