@@ -2,14 +2,15 @@
 
 import argparse
 import json
-from dataclasses import asdict
-from math import atan2, cos, dist, hypot, pi, sin, sqrt
+from collections.abc import Callable
+from dataclasses import asdict, replace
+from math import atan2, cos, dist, hypot, log, pi, sin, sqrt
 from pathlib import Path
 from statistics import fmean
 from tempfile import TemporaryDirectory
 
 import numpy as np
-from control_lab.drive import DifferentialDrive, Pose, PurePursuit
+from control_lab.drive import Command, DifferentialDrive, Pose, PurePursuit
 from numpy.typing import NDArray
 from robotics_belief import Gaussian, ekf_predict, ekf_update, nees
 
@@ -17,6 +18,7 @@ Array = NDArray[np.float64]
 Point = tuple[float, float]
 DRIVE = DifferentialDrive(track_m=0.4, wheel_limit_mps=1.2)
 HZ = 30
+GOAL_M = 0.04
 WHEEL_SD = 0.001  # metres per wheel increment
 SENSOR_SD = np.array([0.03, 0.015])  # metres, radians
 START_SD = np.array([0.03, 0.03, 0.04])
@@ -84,17 +86,40 @@ def sensors(pose: Pose, rng: np.random.Generator) -> list[Array]:
     return readings
 
 
+def controller(path: str, confidence: bool) -> Callable[[Gaussian], Command]:
+    goal = PATHS[path][-1]
+    pursuit = PurePursuit(PATHS[path], tolerance_m=0.001 if confidence else GOAL_M)
+
+    def step(state: Gaussian) -> Command:
+        command = pursuit.step(Pose(*state.mean))
+        if not confidence:
+            return command
+        # Enclose the nominal 95% XY error ellipse in a disk. The triangle
+        # inequality bounds distance to the goal throughout this ellipse.
+        radius = sqrt(-2 * log(0.05) * np.linalg.eigvalsh(state.cov[:2, :2])[-1])
+        if dist(state.mean[:2], goal) + radius <= GOAL_M:
+            return replace(command, speed_mps=0.0, yaw_rate=0.0, target=goal, complete=True)
+        # At sub-millimetre gaps, hold for more observations without declaring success.
+        return replace(command, complete=False) if command.complete else command
+
+    return step
+
+
 def trial(
-    path: str, seed: int, *, landmarks: bool, output: Path | None = None
+    path: str, seed: int, *, landmarks: bool, confidence: bool = False, output: Path | None = None
 ) -> dict[str, object]:
-    policy = PurePursuit(PATHS[path])
+    if confidence and not landmarks:
+        raise ValueError("Confidence stopping requires landmark corrections")
+    policy = controller(path, confidence)
     method = "ekf" if landmarks else "odometry"
     run_id = f"drive-{path}-{seed}-{method}"
+    if confidence:
+        run_id += "-confidence"
     initial, encoder, beacon = np.random.default_rng(seed).spawn(3)
     state = Gaussian([0.0, 0.15, 0.2], np.diag(START_SD**2), 0)
     truth = Pose(*(state.mean + initial.normal(scale=START_SD)))
     errors, scores, frames = [], [], []
-    command = policy.step(Pose(*state.mean))
+    command = policy(state)
     for tick in range(1, 451):
         stamp = round(tick * 1e9 / HZ)
         # Simulate the commanded interval, then produce observations at its end.
@@ -105,7 +130,7 @@ def trial(
         state = odometry(state, wheels, stamp)
         if readings:
             state = correct(state, readings)
-        command = policy.step(Pose(*state.mean))
+        command = policy(state)
 
         # Only evaluation and logging read the reference after estimation and control.
         reference = [truth.x, truth.y, truth.yaw]
@@ -133,6 +158,7 @@ def trial(
         path=path,
         seed=seed,
         estimator=method,
+        stopping="confidence" if confidence else "distance",
         ticks=len(errors),
         complete=command.complete,
         xy_rmse_m=sqrt(fmean(x * x for x in errors)),
@@ -147,6 +173,14 @@ def trial(
 
 def check() -> None:
     """Exercise both wheel Jacobians, the zero-turn limit and deterministic replay."""
+    terminal = controller("straight", confidence=True)
+    pose = [4.98, 0.0, 0.0]
+    precise = Gaussian(pose, np.eye(3) * 0.005**2, 0)
+    uncertain = Gaussian(pose, np.eye(3) * 0.02**2, 0)
+    assert terminal(precise).complete and not terminal(uncertain).complete
+    assert controller("straight", confidence=False)(uncertain).complete
+    hold = terminal(Gaussian([5.0, 0.0, 0.0], uncertain.cov, 0))
+    assert not hold.complete and hold.speed_mps == hold.yaw_rate == 0
     x = np.array([0.1, -0.2, 1.7])
     for half in (0.0, 0.025, -0.025):
         args = np.array([*x, 0.02, half])
@@ -165,20 +199,29 @@ def check() -> None:
     for path in PATHS:
         paired = [trial(path, 41, landmarks=enabled) for enabled in (False, True)]
         assert all(row["complete"] for row in paired)
-        with TemporaryDirectory() as folder:
-            assert paired[1] == trial(path, 41, landmarks=True, output=Path(folder))
-            recording = json.loads(next(Path(folder).glob("*.json")).read_bytes())
-            state = Gaussian([0.0, 0.15, 0.2], np.diag(START_SD**2), 0)
-            policy = PurePursuit(PATHS[path])
-            for frame in recording["frames"]:
-                state = odometry(state, np.array(frame["wheels_m"]), frame["stamp_ns"])
-                if frame["readings"]:
-                    state = correct(state, [np.array(z) for z in frame["readings"]])
-                np.testing.assert_allclose(state.mean, frame["estimate"])
-                np.testing.assert_allclose(state.cov, frame["covariance"])
-                request = policy.step(Pose(*state.mean))
-                assert request.speed_mps == frame["next_command"]["speed_mps"]
-                assert request.yaw_rate == frame["next_command"]["yaw_rate"]
+        for confidence in (False, True):
+            check_replay(path, confidence)
+
+
+def check_replay(path: str, confidence: bool) -> None:
+    with TemporaryDirectory() as folder:
+        logged = trial(path, 41, landmarks=True, confidence=confidence, output=Path(folder))
+        assert logged["complete"] and logged == trial(
+            path, 41, landmarks=True, confidence=confidence
+        )
+        recording = json.loads(next(Path(folder).glob("*.json")).read_bytes())
+        state = Gaussian([0.0, 0.15, 0.2], np.diag(START_SD**2), 0)
+        policy = controller(path, confidence)
+        for frame in recording["frames"]:
+            state = odometry(state, np.array(frame["wheels_m"]), frame["stamp_ns"])
+            if frame["readings"]:
+                state = correct(state, [np.array(z) for z in frame["readings"]])
+            np.testing.assert_allclose(state.mean, frame["estimate"])
+            np.testing.assert_allclose(state.cov, frame["covariance"])
+            request = policy(state)
+            assert request.complete == frame["next_command"]["complete"]
+            assert request.speed_mps == frame["next_command"]["speed_mps"]
+            assert request.yaw_rate == frame["next_command"]["yaw_rate"]
 
 
 if __name__ == "__main__":
@@ -186,6 +229,9 @@ if __name__ == "__main__":
     parser.add_argument("--seeds", nargs="+", type=int, default=[41])
     parser.add_argument("--output", type=Path)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument(
+        "--confidence", action="store_true", help="Also run confidence-aware EKF stopping"
+    )
     args = parser.parse_args()
     if args.check:
         check()
@@ -195,4 +241,7 @@ if __name__ == "__main__":
         for seed in args.seeds:
             for enabled in (False, True):
                 result = trial(scenario, seed, landmarks=enabled, output=args.output)
+                print(json.dumps(result, allow_nan=False))
+            if args.confidence:
+                result = trial(scenario, seed, landmarks=True, confidence=True, output=args.output)
                 print(json.dumps(result, allow_nan=False))
