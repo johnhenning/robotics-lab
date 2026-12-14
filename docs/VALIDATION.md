@@ -165,3 +165,34 @@ scripts. Warehouse, Humanoid, Ant and Swimmer initialized and stepped on both
 hosts. All three cached preview sequences played in mobile-width Chromium.
 Colab remains a source of recordings only. No trained locomotion policy,
 closed-loop camera replay or new production latency claim is included.
+
+## Humanoid policy validation
+
+Integrated the two licensed actors described in [the Studio guide](STUDIO.md).
+At the time of testing the hosts ran Gymnasium 1.4.0, MuJoCo 3.17.0 and NumPy
+1.26.4. These are offline, deterministic-actor evaluations with one CPU
+linear algebra thread, no wall-clock pacing, default environment rewards
+and reset seeds 0, 7, 33, 41, 42 and 77. Each row summarizes six episodes.
+The two hosts share the same seeds. Distance is signed torso X displacement.
+Time per action covers the actor only, averaged first per episode and then
+over those six means. It excludes physics, network and rendering.
+
+| Host | Controller | Mean steps | Mean return | Mean forward m | Mean actor ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Mac mini | Passive | 40.2 | 199.57 | 0.01 | — |
+| Mac mini | HF PPO | 98.3 | 493.66 | 0.47 | 0.0082 |
+| Mac mini | TQC | 1000 | 9826.50 | 62.76 | 0.0339 |
+| Testbench | Passive | 40.2 | 199.57 | 0.01 | — |
+| Testbench | HF PPO | 100.2 | 503.61 | 0.48 | 0.0278 |
+| Testbench | TQC | 1000 | 9826.71 | 62.80 | 0.0732 |
+
+TQC reached the time limit in every trial. PPO and passive fell before the
+limit in each trial. Confirmed both policies over the interactive worker
+protocol, browser playback, and switching back to Warehouse. The testbench
+uses the same actor tensors as the Mac. Raw episode frames and manifests
+are in reports/humanoid-local-02 and reports/humanoid-bench-01. The earlier
+local-01 run stopped on a floating-point exact-sum assertion and was excluded.
+This evaluation uses an independent NumPy inference path, different package
+versions from upstream and a small seed set. It does not reproduce published
+training or establish hardware transfer. Next compare actions with the
+original frameworks, run held-out seeds and test perturbations.

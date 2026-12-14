@@ -16,17 +16,25 @@ import gymnasium as gym
 import mujoco
 import numpy as np
 from navigation import Episode
+from policies import DIGESTS, REVISIONS, Actor
 
 Record = dict[str, Any]
 TASKS = {"humanoid": "Humanoid-v5", "ant": "Ant-v5", "swimmer": "Swimmer-v5"}
 
 
 class Body:
-    """Expose actual MuJoCo body geometry with illustrative open-loop actions."""
+    """Advance the controller at each environment step and sample the resulting geometry."""
 
     def __init__(self, mode: str, seed: int, options: Record) -> None:
+        signal = options["policy"]
+        if signal in DIGESTS and mode != "humanoid":
+            raise ValueError("Trained actor requires Humanoid-v5")
+        self.actor = Actor(signal) if signal in DIGESTS else None
         self.env = gym.make(TASKS[mode])
-        self.env.reset(seed=seed)
+        self.obs, _ = self.env.reset(seed=seed)
+        self.start_x = float(self.env.unwrapped.data.qpos[0])
+        self.total = 0.0
+        self.limit = 500 if self.actor else 450
         self.options = options
         self.tick = 0
         self.steps = 0
@@ -39,16 +47,21 @@ class Body:
         reward = 0.0
         end = None
         signal = self.options["policy"]
+        inference_ns = 0
         if self.tick:
             for _ in range(self.stride):
-                u = np.zeros(model.nu)
-                if signal == "wave":
-                    u = np.sin(2 * math.pi * data.time + np.arange(model.nu) * 0.8)
-                elif signal == "pulse":
-                    u[0] = float(data.time < 0.15)
-                _, r, terminated, truncated, _ = self.env.step(
-                    u * self.options["effort"] * model.actuator_ctrlrange[:, 1]
-                )
+                if self.actor:
+                    begin = time.perf_counter_ns()
+                    action = self.actor.action(self.obs)
+                    inference_ns += time.perf_counter_ns() - begin
+                else:
+                    u = np.zeros(model.nu)
+                    if signal == "wave":
+                        u = np.sin(2 * math.pi * data.time + np.arange(model.nu) * 0.8)
+                    elif signal == "pulse":
+                        u[0] = float(data.time < 0.15)
+                    action = u * self.options["effort"] * model.actuator_ctrlrange[:, 1]
+                self.obs, r, terminated, truncated, _ = self.env.step(action)
                 self.steps += 1
                 reward += float(r)
                 if terminated or truncated:
@@ -61,7 +74,8 @@ class Body:
         center = data.geom_xpos[ids]
         axes = data.geom_xmat[ids].reshape(-1, 3, 3)[:, :, 2] * model.geom_size[ids, 1, None]
         pts = np.stack((center - axes, center + axes), axis=1)
-        if self.tick >= 450:
+        self.total += reward
+        if self.tick >= self.limit:
             end = end or "timeout"
         frame = dict(
             tick=self.tick,
@@ -78,6 +92,15 @@ class Body:
             steps=self.steps,
             ms=(time.perf_counter() - start) * 1000,
         )
+        if self.actor:
+            frame.update(
+                limit=self.limit,
+                revision=REVISIONS[signal],
+                actor_sha256=self.actor.digest,
+                inference_ms=inference_ns / 1e6,
+                episode_return=self.total,
+                forward_m=float(data.qpos[0]) - self.start_x,
+            )
         self.tick += 1
         return frame
 

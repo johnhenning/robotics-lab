@@ -7,6 +7,7 @@ from functools import partial
 from pathlib import Path
 
 from navigation import Episode
+from policies import available
 from robotics_viz.studio import Library, Target, serve
 from worker import Remote, local
 
@@ -43,6 +44,7 @@ def main() -> None:
         origin=args.origin,
         login=owner,
         targets=targets,
+        policies=available(),
         previews=args.previews,
     )
 

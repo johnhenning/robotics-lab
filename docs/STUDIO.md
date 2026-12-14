@@ -21,10 +21,10 @@ time only. Each live episode is shared by everyone with control access.
   geometry from the physics engine. Select passive, a one-Hz sine input
   with per-joint phase offsets, or a 150 ms pulse on the first joint.
   Effort scales the actuator range and has no effect for passive input.
-  These are untrained open-loop signals. Humanoid often falls almost immediately.
+  The three diagnostic signals are open loop. See below for trained Humanoid policies.
   One displayed tick aggregates the nearest whole number of environment steps
   to 1/30 second, at least one. Reward is summed over that tick.
-  An environment termination or 450 displayed ticks stops the trial.
+  Open-loop trials stop at environment termination or 450 displayed ticks.
   These diagnostics do not establish locomotion or benchmark performance.
 
 ## Optional fixed testbench
@@ -95,3 +95,52 @@ The active reason explains the final decision, including a yield or brake.
 The JSON advisory preserves the original two-input reasoning rule and task
 records the parallel reactive tree. This tree observes a single destination
 with a recovery budget covering the full episode and cannot override control.
+
+## Humanoid feedback policies
+
+On a trusted host with the Studio overlay installed, fetch the two pinned MIT
+checkpoints and keep their licenses with the numeric actors. From robotics-lab
+use the following commands.
+
+```sh
+uv run --locked --with numpy==1.26.4 python examples/fetch_policies.py data
+sh run-studio.sh
+```
+
+Choose **Live → Humanoid-v5 → Policy**, select a target, then press **Load**
+and **Start**. TQC is the initial choice when installed. PPO is an earlier
+training checkpoint. The passive, pulse and sine inputs remain available for
+comparison. Policy inference runs on the selected machine at every environment
+step. Effort scaling applies only to open-loop actuation. These actors use
+simulator state and are limited to the standard Gymnasium task.
+
+* [Cloud-Hanh TQC](https://github.com/Cloud-Hanh/humanoid-tqc/tree/77a807566ae929091a6a72183281e06dd669cee3)
+  uses a 348-element input, frozen VecNormalize mean and variance, two 512-unit
+  ReLU layers and an action mean squashed to the native 17 actuator bounds.
+* [Hwihwa-Lab PPO on Hugging Face](https://huggingface.co/hwihwalab/neuromotion-humanoid-v5-ppo/tree/87f07b2eaf765844abe69db5e9fa8e58dcadde0e)
+  uses raw observations, two 64-unit tanh layers and a clipped Gaussian mean.
+
+The importer checks SHA-256 before interpreting either archive. It reads fixed
+tensor layouts without executing pickled code. Numeric-only NumPy inference
+avoids JAX and PyTorch in the real-time worker. Pinned offsets and hashes
+are specific to these releases. Replacement checkpoints require a new
+conversion and evaluation. Set ROBOLAB_POLICY_DIR to override the data root.
+Install the same `policies.py`, worker and numeric assets on both hosts. Copy
+both `actor.npz` and `LICENSE` under each worker's
+`data/humanoid-{tqc,ppo}` directory. The default data root is one level above
+the directory containing policies.py. Restart the server after installing.
+A worker missing the requested model rejects the new run.
+
+Trained runs use the native 1,000-step limit or the environment's earlier
+termination. At default settings each displayed frame combines two steps.
+The control inspector reports cumulative reward, displacement and total
+inference time for that tick. Recordings retain the source revision and actor
+digest. Offline comparison uses the Studio overlay and a fresh report directory.
+
+```sh
+OPENBLAS_NUM_THREADS=1 uv run --locked --with ../robotics-core/native \
+ --with ../robotics-core --with ../robotics-sim --with ../robotics-belief \
+ --with ../perception-lab --with ../prediction-lab --with ../reasoning-lab \
+ --with ../control-lab --with ../motion-planning-lab \
+ python examples/evaluate_policies.py reports/humanoid-01
+```
