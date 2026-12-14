@@ -2,7 +2,7 @@
 
 Generate sensor observations and step simulated robots.
 
-[All packages](index.md) · [Source at `a3f948311d`](https://github.com/johnhenning/robotics-sim/tree/a3f948311d09cf0ef33cb980a374aeca7d42f230/src)
+[All packages](index.md) · [Source at `d2655fbd29`](https://github.com/johnhenning/robotics-sim/tree/d2655fbd2968349a317b4dde8b749280c15fc7bb/src)
 
 ## `robotics_sim.crossing`
 
@@ -20,7 +20,7 @@ class Observation:
     local_xy: np.ndarray
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/crossing.py#L23)
+[View source](https://github.com/johnhenning/robotics-sim/blob/d2655fbd2968349a317b4dde8b749280c15fc7bb/src/robotics_sim/crossing.py#L23)
 
 ### `Reference`
 
@@ -34,7 +34,7 @@ class Reference:
     contact: bool
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/crossing.py#L32)
+[View source](https://github.com/johnhenning/robotics-sim/blob/d2655fbd2968349a317b4dde8b749280c15fc7bb/src/robotics_sim/crossing.py#L32)
 
 ### `Crossing`
 
@@ -61,7 +61,7 @@ class Crossing:
     def advance(self, vx: float, vy: float) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/crossing.py#L48)
+[View source](https://github.com/johnhenning/robotics-sim/blob/d2655fbd2968349a317b4dde8b749280c15fc7bb/src/robotics_sim/crossing.py#L48)
 
 ## `robotics_sim.fetch`
 
@@ -82,7 +82,7 @@ class Observation:
     goal: Point
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/fetch.py#L14)
+[View source](https://github.com/johnhenning/robotics-sim/blob/d2655fbd2968349a317b4dde8b749280c15fc7bb/src/robotics_sim/fetch.py#L14)
 
 ### `Reference`
 
@@ -100,7 +100,7 @@ class Reference:
     truncated: bool
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/fetch.py#L26)
+[View source](https://github.com/johnhenning/robotics-sim/blob/d2655fbd2968349a317b4dde8b749280c15fc7bb/src/robotics_sim/fetch.py#L26)
 
 ### `FetchPickAndPlace`
 
@@ -115,7 +115,7 @@ class FetchPickAndPlace:
     def close(self) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/fetch.py#L43)
+[View source](https://github.com/johnhenning/robotics-sim/blob/d2655fbd2968349a317b4dde8b749280c15fc7bb/src/robotics_sim/fetch.py#L43)
 
 ### `scripted_action`
 
@@ -125,7 +125,7 @@ Experimental 25 Hz feedback baseline. Approach, grasp, lift, then carry and hold
 def scripted_action(obs: Observation) -> np.ndarray: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/fetch.py#L115)
+[View source](https://github.com/johnhenning/robotics-sim/blob/d2655fbd2968349a317b4dde8b749280c15fc7bb/src/robotics_sim/fetch.py#L115)
 
 ## `robotics_sim.geometry`
 
@@ -142,7 +142,27 @@ def capsule_geometry(
 ) -> tuple[np.ndarray, np.ndarray]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/geometry.py#L19)
+[View source](https://github.com/johnhenning/robotics-sim/blob/d2655fbd2968349a317b4dde8b749280c15fc7bb/src/robotics_sim/geometry.py#L19)
+
+## `robotics_sim.methods`
+
+Deterministic policy comparisons in the headless MuJoCo corridor.
+
+### `methods`
+
+```python
+def methods() -> list[Method]: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-sim/blob/d2655fbd2968349a317b4dde8b749280c15fc7bb/src/robotics_sim/methods.py#L71)
+
+### `main`
+
+```python
+def main() -> None: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-sim/blob/d2655fbd2968349a317b4dde8b749280c15fc7bb/src/robotics_sim/methods.py#L79)
 
 ## `robotics_sim.scenes`
 
@@ -160,7 +180,7 @@ class Frame:
     done: bool
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/scenes.py#L13)
+[View source](https://github.com/johnhenning/robotics-sim/blob/d2655fbd2968349a317b4dde8b749280c15fc7bb/src/robotics_sim/scenes.py#L13)
 
 ### `humanoid`
 
@@ -175,7 +195,7 @@ def humanoid(
 ) -> Iterator[Frame]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/scenes.py#L21)
+[View source](https://github.com/johnhenning/robotics-sim/blob/d2655fbd2968349a317b4dde8b749280c15fc7bb/src/robotics_sim/scenes.py#L21)
 
 ### `corridor`
 
@@ -189,4 +209,4 @@ def corridor(
 ) -> Iterator[tuple[float, np.ndarray, np.ndarray]]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/scenes.py#L47)
+[View source](https://github.com/johnhenning/robotics-sim/blob/d2655fbd2968349a317b4dde8b749280c15fc7bb/src/robotics_sim/scenes.py#L47)

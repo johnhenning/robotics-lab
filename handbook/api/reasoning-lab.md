@@ -2,7 +2,7 @@
 
 Select task actions and recovery behavior.
 
-[All packages](index.md) · [Source at `f66918c2c9`](https://github.com/johnhenning/reasoning-lab/tree/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src)
+[All packages](index.md) · [Source at `f43ee4c8de`](https://github.com/johnhenning/reasoning-lab/tree/f43ee4c8dee24b5b7a815054e23e8ecd908ba738/src)
 
 ## `reasoning_lab.behavior`
 
@@ -18,7 +18,7 @@ class Facts:
     arrived: bool
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L11)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f43ee4c8dee24b5b7a815054e23e8ecd908ba738/src/reasoning_lab/behavior.py#L11)
 
 ### `Result`
 
@@ -29,7 +29,7 @@ class Result:
     action: str = ''
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L18)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f43ee4c8dee24b5b7a815054e23e8ecd908ba738/src/reasoning_lab/behavior.py#L18)
 
 ### `sequence`
 
@@ -39,7 +39,7 @@ Visit children until failure or running. Recheck from the first child each tick.
 def sequence(*children: Node) -> Node: ...
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L42)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f43ee4c8dee24b5b7a815054e23e8ecd908ba738/src/reasoning_lab/behavior.py#L42)
 
 ### `selector`
 
@@ -49,7 +49,7 @@ Visit alternatives until success or running.
 def selector(*children: Node) -> Node: ...
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L47)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f43ee4c8dee24b5b7a815054e23e8ecd908ba738/src/reasoning_lab/behavior.py#L47)
 
 ### `condition`
 
@@ -57,7 +57,7 @@ def selector(*children: Node) -> Node: ...
 def condition(test: Callable[[Facts], bool]) -> Node: ...
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L52)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f43ee4c8dee24b5b7a815054e23e8ecd908ba738/src/reasoning_lab/behavior.py#L52)
 
 ### `request`
 
@@ -65,7 +65,7 @@ def condition(test: Callable[[Facts], bool]) -> Node: ...
 def request(action: str) -> Node: ...
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L56)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f43ee4c8dee24b5b7a815054e23e8ecd908ba738/src/reasoning_lab/behavior.py#L56)
 
 ### `decide`
 
@@ -75,7 +75,7 @@ Evaluate the default navigation tree for one unfinished goal.
 def decide(*, localized: bool, blocked: bool | None) -> str: ...
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L73)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f43ee4c8dee24b5b7a815054e23e8ecd908ba738/src/reasoning_lab/behavior.py#L73)
 
 ### `Transition`
 
@@ -91,7 +91,7 @@ class Transition:
     recovery_ticks: int
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L79)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f43ee4c8dee24b5b7a815054e23e8ecd908ba738/src/reasoning_lab/behavior.py#L79)
 
 ### `NavigationTask`
 
@@ -120,4 +120,24 @@ class NavigationTask:
     ) -> Transition: ...
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L89)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f43ee4c8dee24b5b7a815054e23e8ecd908ba738/src/reasoning_lab/behavior.py#L89)
+
+## `reasoning_lab.methods`
+
+Compare task recovery policies on a seeded sequence of simulated blockages.
+
+### `methods`
+
+```python
+def methods() -> list[Method]: ...
+```
+
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f43ee4c8dee24b5b7a815054e23e8ecd908ba738/src/reasoning_lab/methods.py#L79)
+
+### `main`
+
+```python
+def main() -> None: ...
+```
+
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f43ee4c8dee24b5b7a815054e23e8ecd908ba738/src/reasoning_lab/methods.py#L89)

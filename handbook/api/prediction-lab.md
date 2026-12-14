@@ -2,7 +2,7 @@
 
 Forecast motion and assess interactions.
 
-[All packages](index.md) · [Source at `4fcaef69ab`](https://github.com/johnhenning/prediction-lab/tree/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src)
+[All packages](index.md) · [Source at `7390acf79f`](https://github.com/johnhenning/prediction-lab/tree/7390acf79f9bddeb4defed4917ac15c786b972b6/src)
 
 ## `prediction_lab.benchmark`
 
@@ -10,13 +10,13 @@ Controlled synthetic motion comparison with paired noisy measurements.
 
 ### `compare`
 
-Evaluate independent noise draws at one fixed forecast origin per scenario.
+Run all baseline models on identical noisy histories.
 
 ```python
 def compare(seed: int=41, trials: int=200) -> dict[str, object]: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/benchmark.py#L23)
+[View source](https://github.com/johnhenning/prediction-lab/blob/7390acf79f9bddeb4defed4917ac15c786b972b6/src/prediction_lab/benchmark.py#L65)
 
 ## `prediction_lab.contracts`
 
@@ -39,7 +39,7 @@ class Forecast:
     def radius95_m(self) -> float: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/contracts.py#L12)
+[View source](https://github.com/johnhenning/prediction-lab/blob/7390acf79f9bddeb4defed4917ac15c786b972b6/src/prediction_lab/contracts.py#L12)
 
 ### `validate_sample`
 
@@ -47,7 +47,7 @@ class Forecast:
 def validate_sample(t: int, point: Point) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/contracts.py#L36)
+[View source](https://github.com/johnhenning/prediction-lab/blob/7390acf79f9bddeb4defed4917ac15c786b972b6/src/prediction_lab/contracts.py#L36)
 
 ## `prediction_lab.history`
 
@@ -63,7 +63,7 @@ def forecast(
 ) -> tuple[float, float]: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/history.py#L13)
+[View source](https://github.com/johnhenning/prediction-lab/blob/7390acf79f9bddeb4defed4917ac15c786b972b6/src/prediction_lab/history.py#L13)
 
 ### `predict`
 
@@ -81,7 +81,7 @@ def predict(
 ) -> tuple[Forecast, ...]: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/history.py#L23)
+[View source](https://github.com/johnhenning/prediction-lab/blob/7390acf79f9bddeb4defed4917ac15c786b972b6/src/prediction_lab/history.py#L23)
 
 ## `prediction_lab.interaction`
 
@@ -98,7 +98,7 @@ class Approach:
     first_contact_s: float | None
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/interaction.py#L10)
+[View source](https://github.com/johnhenning/prediction-lab/blob/7390acf79f9bddeb4defed4917ac15c786b972b6/src/prediction_lab/interaction.py#L10)
 
 ### `closest_approach`
 
@@ -116,7 +116,27 @@ def closest_approach(
 ) -> Approach: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/interaction.py#L17)
+[View source](https://github.com/johnhenning/prediction-lab/blob/7390acf79f9bddeb4defed4917ac15c786b972b6/src/prediction_lab/interaction.py#L17)
+
+## `prediction_lab.methods`
+
+Paired trajectory forecast methods for the synthetic motion benchmark.
+
+### `methods`
+
+```python
+def methods() -> list[Method]: ...
+```
+
+[View source](https://github.com/johnhenning/prediction-lab/blob/7390acf79f9bddeb4defed4917ac15c786b972b6/src/prediction_lab/methods.py#L37)
+
+### `main`
+
+```python
+def main() -> None: ...
+```
+
+[View source](https://github.com/johnhenning/prediction-lab/blob/7390acf79f9bddeb4defed4917ac15c786b972b6/src/prediction_lab/methods.py#L49)
 
 ## `prediction_lab.metrics`
 
@@ -133,7 +153,7 @@ class Score:
     mean_nll: float
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/metrics.py#L11)
+[View source](https://github.com/johnhenning/prediction-lab/blob/7390acf79f9bddeb4defed4917ac15c786b972b6/src/prediction_lab/metrics.py#L11)
 
 ### `evaluate`
 
@@ -146,7 +166,7 @@ def evaluate(
 ) -> Score: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/metrics.py#L18)
+[View source](https://github.com/johnhenning/prediction-lab/blob/7390acf79f9bddeb4defed4917ac15c786b972b6/src/prediction_lab/metrics.py#L18)
 
 ### `brier_score`
 
@@ -159,7 +179,7 @@ def brier_score(
 ) -> float: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/metrics.py#L39)
+[View source](https://github.com/johnhenning/prediction-lab/blob/7390acf79f9bddeb4defed4917ac15c786b972b6/src/prediction_lab/metrics.py#L39)
 
 ## `prediction_lab.risk`
 
@@ -177,7 +197,7 @@ def collision_probability(
 ) -> float: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/risk.py#L16)
+[View source](https://github.com/johnhenning/prediction-lab/blob/7390acf79f9bddeb4defed4917ac15c786b972b6/src/prediction_lab/risk.py#L16)
 
 ### `trajectory_risk`
 
@@ -193,4 +213,4 @@ def trajectory_risk(
 ) -> tuple[float, ...]: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/risk.py#L53)
+[View source](https://github.com/johnhenning/prediction-lab/blob/7390acf79f9bddeb4defed4917ac15c786b972b6/src/prediction_lab/risk.py#L53)

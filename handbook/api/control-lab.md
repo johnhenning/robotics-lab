@@ -2,7 +2,7 @@
 
 Track targets and simulate differential drive.
 
-[All packages](index.md) · [Source at `b677d8b42f`](https://github.com/johnhenning/control-lab/tree/b677d8b42f58c5688f2493bcee7702d4344efae4/src)
+[All packages](index.md) · [Source at `d10c3093e9`](https://github.com/johnhenning/control-lab/tree/d10c3093e957cd41856d7b8095d4c78d6084ed01/src)
 
 ## `control_lab.drive`
 
@@ -18,7 +18,7 @@ class Pose:
     yaw: float
 ```
 
-[View source](https://github.com/johnhenning/control-lab/blob/b677d8b42f58c5688f2493bcee7702d4344efae4/src/control_lab/drive.py#L17)
+[View source](https://github.com/johnhenning/control-lab/blob/d10c3093e957cd41856d7b8095d4c78d6084ed01/src/control_lab/drive.py#L17)
 
 ### `DifferentialDrive`
 
@@ -41,7 +41,7 @@ class DifferentialDrive:
     ) -> Pose: ...
 ```
 
-[View source](https://github.com/johnhenning/control-lab/blob/b677d8b42f58c5688f2493bcee7702d4344efae4/src/control_lab/drive.py#L28)
+[View source](https://github.com/johnhenning/control-lab/blob/d10c3093e957cd41856d7b8095d4c78d6084ed01/src/control_lab/drive.py#L28)
 
 ### `Command`
 
@@ -55,7 +55,7 @@ class Command:
     complete: bool
 ```
 
-[View source](https://github.com/johnhenning/control-lab/blob/b677d8b42f58c5688f2493bcee7702d4344efae4/src/control_lab/drive.py#L62)
+[View source](https://github.com/johnhenning/control-lab/blob/d10c3093e957cd41856d7b8095d4c78d6084ed01/src/control_lab/drive.py#L62)
 
 ### `PurePursuit`
 
@@ -76,7 +76,27 @@ class PurePursuit:
     def step(self, pose: Pose) -> Command: ...
 ```
 
-[View source](https://github.com/johnhenning/control-lab/blob/b677d8b42f58c5688f2493bcee7702d4344efae4/src/control_lab/drive.py#L70)
+[View source](https://github.com/johnhenning/control-lab/blob/d10c3093e957cd41856d7b8095d4c78d6084ed01/src/control_lab/drive.py#L70)
+
+## `control_lab.methods`
+
+Seeded simulation of noisy scalar trajectory tracking at 30 Hz.
+
+### `methods`
+
+```python
+def methods() -> list[Method]: ...
+```
+
+[View source](https://github.com/johnhenning/control-lab/blob/d10c3093e957cd41856d7b8095d4c78d6084ed01/src/control_lab/methods.py#L55)
+
+### `main`
+
+```python
+def main() -> None: ...
+```
+
+[View source](https://github.com/johnhenning/control-lab/blob/d10c3093e957cd41856d7b8095d4c78d6084ed01/src/control_lab/methods.py#L63)
 
 ## `control_lab.tracking`
 
@@ -90,7 +110,7 @@ Proportional feedback with symmetric saturation.
 def proportional(error: float, gain: float, limit: float) -> float: ...
 ```
 
-[View source](https://github.com/johnhenning/control-lab/blob/b677d8b42f58c5688f2493bcee7702d4344efae4/src/control_lab/tracking.py#L8)
+[View source](https://github.com/johnhenning/control-lab/blob/d10c3093e957cd41856d7b8095d4c78d6084ed01/src/control_lab/tracking.py#L8)
 
 ### `PID`
 
@@ -107,7 +127,7 @@ class PID:
     def step(self, error: float, dt: float) -> float: ...
 ```
 
-[View source](https://github.com/johnhenning/control-lab/blob/b677d8b42f58c5688f2493bcee7702d4344efae4/src/control_lab/tracking.py#L27)
+[View source](https://github.com/johnhenning/control-lab/blob/d10c3093e957cd41856d7b8095d4c78d6084ed01/src/control_lab/tracking.py#L27)
 
 ### `lqr`
 
@@ -125,7 +145,7 @@ def lqr(
 ) -> float: ...
 ```
 
-[View source](https://github.com/johnhenning/control-lab/blob/b677d8b42f58c5688f2493bcee7702d4344efae4/src/control_lab/tracking.py#L64)
+[View source](https://github.com/johnhenning/control-lab/blob/d10c3093e957cd41856d7b8095d4c78d6084ed01/src/control_lab/tracking.py#L64)
 
 ### `mpc`
 
@@ -143,4 +163,4 @@ def mpc(
 ) -> float: ...
 ```
 
-[View source](https://github.com/johnhenning/control-lab/blob/b677d8b42f58c5688f2493bcee7702d4344efae4/src/control_lab/tracking.py#L77)
+[View source](https://github.com/johnhenning/control-lab/blob/d10c3093e957cd41856d7b8095d4c78d6084ed01/src/control_lab/tracking.py#L77)
