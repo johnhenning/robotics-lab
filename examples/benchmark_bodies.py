@@ -12,6 +12,7 @@ from typing import Any
 import gymnasium
 import mujoco
 import numpy as np
+from policies import DIGESTS
 from worker import Body
 
 type Record = dict[str, Any]
@@ -39,6 +40,7 @@ def trial(
             reward=frame["episode_return"],
             forward_m=frame["forward_m"],
             lateral_m=abs(frame["lateral_m"]),
+            signed_lateral_m=frame["lateral_m"],
             actor_sha256=frame.get("actor_sha256"),
             p95_ms=float(np.percentile(times, 95)),
         ), times
@@ -60,7 +62,14 @@ def main() -> None:
         choices=("ant", "swimmer", "humanoid"),
         nargs="+",
         default=["ant", "swimmer"],
-        help="Humanoid requires both verified local actors.",
+        help="Humanoid requires the selected verified local actors.",
+    )
+    parser.add_argument(
+        "--humanoid-policies",
+        choices=tuple(DIGESTS),
+        nargs="+",
+        default=["tqc", "ppo"],
+        help="Select tqc tqc-ramp to pair the original and experimental policies.",
     )
     args = parser.parse_args()
     if args.count < 1 or args.start < 0 or args.output.exists():
@@ -72,7 +81,7 @@ def main() -> None:
         policies = {
             "ant": ("wave", "gait", "heading"),
             "swimmer": ("wave", "gait"),
-            "humanoid": ("tqc", "ppo"),
+            "humanoid": args.humanoid_policies,
         }
         for policy in policies[mode]:
             for effort in [0.3] if mode == "humanoid" else args.effort:

@@ -449,6 +449,28 @@ inference differences can lead to different contacts and trajectories
 between backends. Compare completion, displacement and return across
 seeds, even if the first frames agree.
 
+### Reduce Humanoid drift
+
+On **Mac mini** select **TQC · Heading ramp** and compare it to
+**TQC · Run**. The experimental version gradually rotates the observation
+frame over the first 200 policy calls. Both options use the same verified
+weights. The simulator and the scoring frame stay fixed. The ramp uses
+the action count and current observation, with no access to world X or Y.
+
+On seeds 1501–1650, the native ramp reduced mean absolute lateral travel
+from 12.87 m to 2.03 m. Mean forward travel increased from 62.43 m to
+63.77 m. Original TQC fell once, on seed 1525. The ramp finished all
+150 episodes. Both Python versions finished all 150. This comparison
+covers one checkpoint on flat ground. The repeatable sideways bias
+makes the correction specific to this policy and task.
+
+Use a fresh file in the parent workspace with the TQC actor installed.
+
+```sh
+uv run python robotics-lab/examples/benchmark_bodies.py reports/ramp.json \
+  --tasks humanoid --humanoid-policies tqc tqc-ramp --start 1501 --count 150
+```
+
 ### Reproduce a body experiment
 
 Use the parent workspace with the integration environment installed.

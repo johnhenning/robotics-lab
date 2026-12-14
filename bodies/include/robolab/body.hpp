@@ -72,11 +72,47 @@ class Body {
         return model;
     }
 
+    // Experimental virtual heading in the Humanoid-v5 observation basis.
+    // Never alter simulator state or reference scoring. t is the 1-based
+    // policy call index, independent of the Studio rendering stride.
+    static void rotate_observation(std::span<double> obs, int t) {
+        if (obs.size() != 348)
+            throw std::invalid_argument("Expected Humanoid-v5 observation");
+        const double yaw = -0.198 * std::min(1., t / 200.);
+        const double c = std::cos(yaw), s = std::sin(yaw);
+        const double a = std::cos(yaw / 2), b = std::sin(yaw / 2);
+        const auto rotate = [&](int i) {
+            const double x = obs[i], y = obs[i + 1];
+            obs[i] = c * x - s * y;
+            obs[i + 1] = s * x + c * y;
+        };
+        // Left-multiply root quaternion by the world Z rotation.
+        const double w = obs[1], x = obs[2], y = obs[3], z = obs[4];
+        obs[1] = a * w - b * z;
+        obs[2] = a * x - b * y;
+        obs[3] = a * y + b * x;
+        obs[4] = a * z + b * w;
+        rotate(22);  // root linear velocity
+        for (int i = 45; i < 175; i += 10) {
+            const double xx = obs[i], yy = obs[i + 1], xy = obs[i + 3];
+            obs[i] = c * c * xx + s * s * yy - 2 * c * s * xy;
+            obs[i + 1] = s * s * xx + c * c * yy + 2 * c * s * xy;
+            obs[i + 3] = c * s * (xx - yy) + (c * c - s * s) * xy;
+            rotate(i + 4); // XZ and YZ
+            rotate(i + 6); // first moments
+        }
+        for (int i = 175; i < 253; i += 3) rotate(i); // body velocities
+        for (int i = 270; i < 348; i += 3) rotate(i); // external forces and moments
+    }
+
     void control(Snapshot &f) {
         auto *d = data_.get();
         const auto *m = model_.get();
         if (actor_) {
             const auto begin = Clock::now();
+            // Each observation is consumed once and replaced after mj_step.
+            if (policy_ == "tqc-ramp")
+                rotate_observation(observation_, steps_ + 1);
             auto action = actor_->action(observation_);
             std::copy(action.begin(), action.end(), d->ctrl);
             f.inference_ms +=
@@ -145,10 +181,10 @@ class Body {
         mj_setState(model_.get(), data_.get(), state.data(), mjSTATE_INTEGRATION);
         start_ = data_->qpos[0];
         start_y_ = data_->qpos[1];
-        if (policy == "tqc" || policy == "ppo") {
+        if (policy == "tqc" || policy == "tqc-ramp" || policy == "ppo") {
             if (task != "humanoid")
                 throw std::invalid_argument("Expected Humanoid actor");
-            actor_.emplace(policy, std::move(tensors));
+            actor_.emplace(policy == "tqc-ramp" ? "tqc" : policy, std::move(tensors));
         } else if (policy == "gait" || policy == "heading") {
             if (policy == "heading" && (task != "ant" || observation_.size() != 105 ||
                                         !std::all_of(observation_.begin(), observation_.end(),

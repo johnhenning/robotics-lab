@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 from pathlib import Path
 
@@ -18,6 +19,47 @@ REVISIONS = {
 }
 
 
+# The experimental policy uses the same verified checkpoint as baseline TQC.
+DIGESTS["tqc-ramp"] = DIGESTS["tqc"]
+REVISIONS["tqc-ramp"] = REVISIONS["tqc"]
+
+
+def _path(name: str, root: Path) -> Path:
+    checkpoint = "tqc" if name == "tqc-ramp" else name
+    return root / ("humanoid-" + checkpoint) / "actor.npz"
+
+
+def ramp_observation(obs: np.ndarray, step: int) -> np.ndarray:
+    """Rotate the Humanoid-v5 world basis over the first 200 actor calls (1-based)."""
+    angle = -0.198 * min(1.0, step / 200)
+    x = obs.copy()
+    a, b = math.cos(angle / 2), math.sin(angle / 2)
+    c, s = math.cos(angle), math.sin(angle)
+    # Root quaternion and translational velocity. Joint coordinates stay local.
+    w, i, j, k = obs[1:5]
+    x[1:5] = (a * w - b * k, a * i - b * j, a * j + b * i, a * k + b * w)
+    u, v = obs[22:24]
+    x[22:24] = (c * u - s * v, s * u + c * v)
+
+    # Rotate composite inertia tensors, first moments and world-space vectors.
+    p = obs[45:175].reshape(-1, 10)
+    q = x[45:175].reshape(-1, 10)
+    xx, yy, xy = p[:, 0], p[:, 1], p[:, 3]
+    q[:, 0] = c * c * xx + s * s * yy - 2 * c * s * xy
+    q[:, 1] = s * s * xx + c * c * yy + 2 * c * s * xy
+    q[:, 3] = c * s * (xx - yy) + (c * c - s * s) * xy
+    for start, end, stride in (
+        (49, 175, 10),  # XZ and YZ
+        (51, 175, 10),  # first moments
+        (175, 253, 3),  # body velocities
+        (270, 348, 3),  # contact moments and forces
+    ):
+        x0, x1 = obs[start:end:stride], obs[start + 1 : end : stride]
+        x[start:end:stride] = c * x0 - s * x1
+        x[start + 1 : end : stride] = s * x0 + c * x1
+    return x
+
+
 def directory() -> Path:
     return Path(
         os.environ.get("ROBOLAB_POLICY_DIR", Path(__file__).resolve().parent.parent / "data")
@@ -25,7 +67,7 @@ def directory() -> Path:
 
 
 def available() -> list[str]:
-    return [k for k in DIGESTS if (directory() / ("humanoid-" + k) / "actor.npz").is_file()]
+    return [k for k in DIGESTS if _path(k, directory()).is_file()]
 
 
 class Actor:
@@ -33,7 +75,8 @@ class Actor:
         if name not in DIGESTS:
             raise ValueError("Unknown actor")
         self.name = name
-        path = (root or directory()) / ("humanoid-" + name) / "actor.npz"
+        self._steps = 0
+        path = _path(name, root or directory())
         with np.load(path, allow_pickle=False) as arrays:
             self.weights = dict(arrays)
         digest = hashlib.sha256()
@@ -48,7 +91,9 @@ class Actor:
         if observation.shape != (348,) or not np.isfinite(observation).all():
             raise ValueError("Expected a finite Humanoid-v5 observation")
         p = self.weights
-        if self.name == "tqc":
+        if self.name == "tqc-ramp":
+            observation = ramp_observation(observation, self._steps + 1)
+        if self.name in ("tqc", "tqc-ramp"):
             # Frozen VecNormalize statistics, ReLU trunk, squashed mean.
             x = np.clip((observation - p["mean"]) / np.sqrt(p["var"] + 1e-8), -10, 10).astype(
                 np.float32
@@ -64,4 +109,5 @@ class Actor:
             act = np.clip(x @ p["w3"] + p["b3"], -0.4, 0.4)
         if act.shape != (17,) or not np.isfinite(act).all():
             raise ValueError("Invalid policy output")
+        self._steps += 1
         return act
