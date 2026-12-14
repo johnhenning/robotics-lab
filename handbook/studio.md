@@ -70,6 +70,74 @@ zero target with `invalid-range`. The original **Legacy** setting keeps
 the earlier short-range check for comparison. Other workers, body tasks
 and old recordings may lack an audit.
 
+## Swap Python model providers
+
+Use [the model mission](https://github.com/johnhenning/robotics-lab/blob/main/examples/model_mission.py)
+from the `robotics-lab` directory after the [stack setup](quickstart.md).
+The script runs an unpaced, supervised MuJoCo episode. It uses
+[Pydantic AI](https://pydantic.dev/docs/ai/models/overview/) and the
+provider Python libraries. Its script lock installs the SDKs. A cold native
+build also needs Cargo and a C++ compiler.
+
+### Test without credentials
+
+```sh
+ROBOLAB_MODEL_PROVIDER=test uv run examples/model_mission.py
+```
+
+The simulated provider always proposes `replan` when the planner has an
+open detour. This verifies the integration without measuring model quality.
+The script prints the experiment ID and the path to the replay JSON.
+
+### Use your ChatGPT plan
+
+```sh
+ROBOLAB_MODEL_PROVIDER=chatgpt uv run examples/model_mission.py
+```
+
+On the Mac running Python, approve **RoboLab** in the browser within three
+minutes. This uses [Sign in with ChatGPT for local apps](https://developers.openai.com/siwc/token-sharing-open-source)
+and requires an eligible account with plan usage enabled. Each invocation
+requests a new sign-in. The provider uses an available Sol model or the
+first visible entry in the account catalog. Set `ROBOLAB_MODEL_NAME` to
+choose a specific available model. The script stops if sign-in fails.
+It never falls back to API billing.
+
+Only registration metadata and an account fingerprint persist in
+`~/.config/robolab/chatgpt.json`. Authorization tokens remain in memory.
+Use the browser on the same POSIX machine as the script so the local
+callback can complete. Never paste a sign-in URL or credentials into Studio.
+
+### Use an API provider or inject your own
+
+In a trusted Python environment, set `ROBOLAB_MODEL_PROVIDER` to
+`openai` or `anthropic`, set `ROBOLAB_MODEL_NAME` to the model identifier,
+and configure the corresponding `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`
+outside source control. Run the same script. These options can incur API
+charges. [Eligible Claude plans](https://support.claude.com/en/articles/17154008)
+can supply credits to a linked Console organization. A Claude chat login
+alone does not authorize this application.
+
+To plug in another model, construct a
+[`ModelPolicy`](https://github.com/johnhenning/reasoning-lab/blob/main/src/reasoning_lab/models.py)
+with an initialized Pydantic AI model supporting structured tool output.
+Pass the policy to `run_mission` in the example and close it with the
+context manager. Supply only a public identifier as the model name.
+The provider receives the two wait and detour costs, distance to the goal
+and elapsed wait ticks. It may choose `hold` or `replan`. The controller,
+manual override handling and planar gate remain local.
+
+### Inspect decisions
+
+Open the JSON file or [import the run](replay.md). Inspect **Reasoning**
+and **Control** at the same frame. The `agent.model` snapshot contains
+the provider, public model name, status, cumulative calls, limit and token
+counts. The decision reason distinguishes a model selection from local
+lookahead. After four choices the local agent handles further detours.
+A malformed response or timeout requests a hold and disables new inference
+for the episode. The local recovery rules still apply. Scrubbing an existing
+recording causes no model requests.
+
 ## Change one variable
 
 Choose **Original layout** for the prior pallet position, **Moved pallet**

@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 from dataclasses import asdict
 from math import dist, hypot, sqrt
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from control_lab import PID, lqr, mpc, proportional
@@ -26,6 +26,9 @@ from robotics_sim.crossing import GOAL, HZ, LENGTH, PRIOR, START, WALL, Crossing
 
 from robotics_lab.navigation import Object, Planner, Route, limit
 from robotics_lab.supervision import CommandGate, validate_workflow
+
+if TYPE_CHECKING:
+    from reasoning_lab.models import ModelPolicy
 
 TIMEOUT_TICKS = HZ * 18
 MODES = {
@@ -57,6 +60,7 @@ class Navigator:
         self.task = NavigationTask(["goal"], max_recovery_ticks=TIMEOUT_TICKS + 1)
         self.reasoning = "baseline"
         self.workflow: DecisionAgent | None = None
+        self.model_policy: ModelPolicy | None = None
         self.controller = "baseline"
         self.guidance = "local"
         self.threat_id: int | None = None
@@ -208,6 +212,8 @@ class Navigator:
                 scan_count=len(scan),
                 previous_limit=previous_limit,
             )
+            if self.model_policy is not None:
+                event["model"] = self.model_policy.snapshot()
             mark("Reasoning")
         vx, vy = limit(
             self.velocity(0, x, target[0]),
@@ -300,8 +306,11 @@ class Episode:
         calibrated_segmenter: bool = False,
         safety: str = "supervised",
         reasoning: str = "baseline",
+        model_policy: ModelPolicy | None = None,
     ) -> None:
         validate_workflow(safety, reasoning)
+        if (reasoning == "model") != (model_policy is not None):
+            raise ValueError("Model mode requires an explicit Python policy")
         supervisor = None
         if safety == "supervised":
             try:
@@ -312,7 +321,9 @@ class Episode:
                 ) from exc
             supervisor = supervise
         workflow = None
-        if reasoning == "apple":
+        if model_policy is not None:
+            workflow = DecisionAgent(policy=model_policy, policy_name=model_policy.provider)
+        elif reasoning == "apple":
             from reasoning_lab.apple import ApplePolicy
 
             workflow = DecisionAgent(policy=ApplePolicy(), policy_name="apple")
@@ -350,6 +361,7 @@ class Episode:
             ),
         )
         self.agent.workflow = workflow
+        self.agent.model_policy = model_policy
         self.agent.reasoning = reasoning
         self.frame: dict[str, Any] = {}
         self.mode = mode
@@ -450,6 +462,7 @@ def trial(
     *,
     safety: str = "supervised",
     reasoning: str = "baseline",
+    model_policy: ModelPolicy | None = None,
     guidance: str = "local",
     controller: str = "baseline",
     obstacle: str = "scenario",
@@ -476,6 +489,7 @@ def trial(
         seed,
         safety=safety,
         reasoning=reasoning,
+        model_policy=model_policy,
         obstacle=obstacle,
         pass_memory=pass_memory,
         calibrated_segmenter=calibrated_segmenter,
@@ -520,6 +534,8 @@ def trial(
             transport=episode.agent.channel.stats(),
             handler_p99_ms=float(np.percentile([f["ms"] for f in frames], 99)),
         )
+        if model_policy is not None:
+            summary["model"] = model_policy.snapshot()
         if paced:
             ready = [(t["finish_ns"] - t["release_ns"]) * 1e-6 for t in timings]
             summary.update(
@@ -541,6 +557,8 @@ def trial(
             dropout=dropout,
             delay=delay,
         )
+        if model_policy is not None:
+            config["model"] = {k: summary["model"][k] for k in ("provider", "name", "limit")}
         return dict(
             mode=mode, seed=seed, config=config, frames=frames, summary=summary, timings=timings
         )
