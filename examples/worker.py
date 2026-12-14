@@ -3,20 +3,20 @@
 from __future__ import annotations
 
 import json
-import math
 import os
 import re
 import select
 import subprocess
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
 import gymnasium as gym
-import numpy as np
 from navigation import Episode
 from policies import DIGESTS, REVISIONS, Actor
 from robotics_sim.geometry import capsule_geometry
+from search_gaits import controls
 
 from robotics_lab.warehouse import WAREHOUSE_METHODS
 
@@ -31,24 +31,81 @@ class Body:
         signal = options["policy"]
         if signal in DIGESTS and mode != "humanoid":
             raise ValueError("Trained actor requires Humanoid-v5")
+        if signal == "gait" and mode not in ("ant", "swimmer"):
+            raise ValueError("Gait requires Ant-v5 or Swimmer-v5")
+        if signal not in (*DIGESTS, "gait", "passive", "wave", "pulse"):
+            raise ValueError("Unknown policy")
+        self.backend = options.get("backend", "cpp")
+        if self.backend not in ("cpp", "python"):
+            raise ValueError("Unknown body backend")
+        if type(options["effort"]) not in (int, float):
+            raise ValueError("Expected numeric effort")
+        self.effort = float(options["effort"])
+        if not 0 <= self.effort <= 1:
+            raise ValueError("Expected effort between zero and one")
+        self.signal = signal
+        self.gait = {}
+        if signal == "gait":
+            self.gait = json.loads(Path(__file__).with_name("gaits.json").read_text())[mode]
         self.actor = Actor(signal) if signal in DIGESTS else None
-        self.env = gym.make(TASKS[mode])
-        self.obs, _ = self.env.reset(seed=seed)
-        self.start_x = float(self.env.unwrapped.data.qpos[0])
-        self.total = 0.0
         self.limit = 500 if self.actor else 450
-        self.options = options
-        self.tick = 0
-        self.steps = 0
-        self.stride = max(1, round(1 / (30 * self.env.unwrapped.dt)))
+        self.finished = False
+        self.native = None
+        self.env = gym.make(TASKS[mode])
+        try:
+            self.obs, _ = self.env.reset(seed=seed)
+            env = self.env.unwrapped
+            if self.backend == "cpp":
+                from robolab_bodies import Body as NativeBody
+
+                self.native = NativeBody(
+                    mode,
+                    env.model,
+                    env.data,
+                    self.obs,
+                    signal,
+                    self.effort,
+                    self.actor.weights if self.actor else {},
+                    self.gait,
+                )
+            else:
+                self.start_x = float(env.data.qpos[0])
+                self.total = 0.0
+                self.tick = self.steps = 0
+                self.stride = max(1, round(1 / (30 * env.dt)))
+        except BaseException:
+            self.env.close()
+            raise
+        if self.native is not None:
+            # The native runner owns its own copy of both the model and reset state.
+            self.env.close()
+            self.env = None
 
     def step(self) -> Record:
+        if self.finished:
+            raise RuntimeError("Reset the finished simulation")
         start = time.perf_counter()
+        frame = self.native.step() if self.native is not None else self._python_step()
+        self.finished = frame["done"] is not None
+        frame.update(
+            backend=self.backend,
+            decision=self.signal,
+            stamp_ns=round(frame["t"] * 1e9),
+        )
+        if self.actor:
+            frame.update(
+                limit=self.limit, revision=REVISIONS[self.signal], actor_sha256=self.actor.digest
+            )
+        else:
+            frame.pop("inference_ms", None)
+        frame["ms"] = (time.perf_counter() - start) * 1000
+        return frame
+
+    def _python_step(self) -> Record:
         env = self.env.unwrapped
         model, data = env.model, env.data
         reward = 0.0
         end = None
-        signal = self.options["policy"]
         inference_ns = 0
         if self.tick:
             for _ in range(self.stride):
@@ -57,12 +114,13 @@ class Body:
                     action = self.actor.action(self.obs)
                     inference_ns += time.perf_counter_ns() - begin
                 else:
-                    u = np.zeros(model.nu)
-                    if signal == "wave":
-                        u = np.sin(2 * math.pi * data.time + np.arange(model.nu) * 0.8)
-                    elif signal == "pulse":
-                        u[0] = float(data.time < 0.15)
-                    action = u * self.options["effort"] * model.actuator_ctrlrange[:, 1]
+                    action = controls(
+                        self.signal,
+                        self.gait,
+                        self.effort,
+                        data.time,
+                        model.actuator_ctrlrange[:, 1],
+                    )
                 self.obs, r, terminated, truncated, _ = self.env.step(action)
                 self.steps += 1
                 reward += float(r)
@@ -76,7 +134,6 @@ class Body:
         frame = dict(
             tick=self.tick,
             t=float(data.time),
-            stamp_ns=round(data.time * 1e9),
             dt=float(env.dt * self.stride),
             done=end,
             segments=pts.round(5).tolist(),
@@ -84,24 +141,20 @@ class Body:
             contacts=int(data.ncon),
             reward=reward,
             body=data.xpos[1].tolist(),
-            decision=signal,
             steps=self.steps,
-            ms=(time.perf_counter() - start) * 1000,
+            inference_ms=inference_ns / 1e6,
+            episode_return=self.total,
+            forward_m=float(data.qpos[0]) - self.start_x,
         )
-        if self.actor:
-            frame.update(
-                limit=self.limit,
-                revision=REVISIONS[signal],
-                actor_sha256=self.actor.digest,
-                inference_ms=inference_ns / 1e6,
-                episode_return=self.total,
-                forward_m=float(data.qpos[0]) - self.start_x,
-            )
         self.tick += 1
         return frame
 
     def close(self) -> None:
-        self.env.close()
+        self.finished = True
+        self.native = None
+        if self.env is not None:
+            self.env.close()
+            self.env = None
 
 
 def local(mode: str, seed: int, options: Record) -> Body | Episode:

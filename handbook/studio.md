@@ -406,6 +406,74 @@ They use simulator feedback each environment step. Effort scaling is
 hidden for trained policies. Compare them in Control at the same seed.
 One displayed tick can include multiple environment steps.
 
+### Compare locomotion policies
+
+On **Mac mini**, choose **Ant-v5** or **Swimmer-v5**, seed 301 and
+**30%** effort. Select **Policy backend → C++** and **Gait · experimental**,
+apply the settings and start. Pause, open **Control**, then step once.
+Watch the forward displacement, episode return and contacts. Save the
+run and repeat with **Sine wave** at the same effort. A contact can be
+a foot touching the floor. It does not necessarily indicate a fall.
+
+**Python** runs the original Gymnasium loop. The local default **C++**
+takes the same Gymnasium model and seeded reset, then owns its MuJoCo
+state. One binding call per displayed tick covers action generation,
+physics, observations, rewards, termination and capsule geometry. Python
+loads any verified actor, requests each tick and records the returned
+trace. A missing C++ extension raises an error. The backend and gait
+selectors require a worker advertising these capabilities.
+
+Ant and Swimmer run up to 450 steps. With the native worker on seeds
+301–320 at 30% effort, Ant averaged 12.08 m forward with the experimental
+gait and 0.40 m with the sine wave. Swimmer averaged 1.97 m and −0.47 m.
+The Ant gait drifted 2.12 m sideways on average. It can fall at 60%
+effort, including on seed 609. Compare more than one seed.
+
+For Humanoid, choose **TQC** and compare it to **PPO** on the same seed.
+The worker takes two environment steps per displayed tick unless an
+episode ends earlier. On seeds 301–320, TQC completed 1,000 steps in
+all 20 native runs. The early PPO checkpoint fell in all 20. Float32
+inference differences can lead to different contacts and trajectories
+between backends. Compare completion, displacement and return across
+seeds, even if the first frames agree.
+
+### Reproduce a body experiment
+
+Use the parent workspace with the integration environment installed.
+The first two commands work without trained actors. The last command
+requires both verified local policies. Pick a fresh output file each time.
+
+```sh
+uv run python robotics-lab/examples/check_bodies.py
+uv run python robotics-lab/examples/benchmark_bodies.py reports/gaits.json --effort 0.1 0.3 0.6
+uv run python robotics-lab/examples/benchmark_bodies.py reports/humanoid.json --tasks humanoid
+```
+
+The benchmark alternates backend order, reports each paired outcome and
+pools worker timings across moving frames. It excludes initialization,
+server pacing, networking and drawing. A 30 Hz miss here means that one
+call took longer than 33.33 ms. Ant and Swimmer use their own simulated
+step durations, 50 and 40 ms respectively.
+
+Run the open-loop search separately from the parent directory. A smoke
+check takes seconds. The full search fits coefficients on seeds 21–26,
+evaluates four policies on held-out seeds and writes two CSVs plus
+`gaits.json`. It leaves the installed coefficients unchanged.
+
+```sh
+uv run robotics-lab/examples/search_gaits.py --check
+uv run robotics-lab/examples/search_gaits.py --output reports/search
+```
+
+To extend the runner, start with [Body::step](https://github.com/johnhenning/robotics-lab/blob/main/bodies/include/robolab/body.hpp).
+[BodyMetrics](https://github.com/johnhenning/robotics-sim/blob/main/include/robotics_sim/body_metrics.hpp)
+owns the stock Gymnasium task definitions.
+[Actor](https://github.com/johnhenning/control-lab/blob/main/src/control_lab/include/control_lab/actor.hpp)
+owns deterministic inference. Keep the Python reference in sync and add
+paired cases to `examples/check_bodies.py`. After editing a sibling
+header run `uv sync --reinstall-package robolab-bodies` in the parent
+workspace. Build with a C++20 compiler and the adjacent checkouts.
+
 ## Troubleshoot a live run
 
 | Symptom | What to do |

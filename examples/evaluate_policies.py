@@ -14,14 +14,15 @@ from policies import DIGESTS
 from worker import Body
 
 
-def evaluate(name: str, seed: int) -> dict[str, Any]:
-    episode = Body("humanoid", seed, {"policy": name, "effort": 0.3})
+def evaluate(name: str, seed: int, backend: str = "cpp") -> dict[str, Any]:
+    episode = Body("humanoid", seed, {"policy": name, "effort": 0.3, "backend": backend})
     try:
         frames = [episode.step()]
         while not frames[-1]["done"]:
             frames.append(episode.step())
         f = frames[-1]
         out = dict(
+            backend=backend,
             policy=name,
             seed=seed,
             steps=f["steps"],
@@ -46,13 +47,14 @@ def evaluate(name: str, seed: int) -> dict[str, Any]:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--backend", choices=("cpp", "python"), default="cpp")
     parser.add_argument("--seeds", nargs="+", type=int, default=[0, 7, 33, 41, 42, 77])
     args = parser.parse_args()
     args.output.mkdir(parents=True)
     runs = []
     for policy in ("passive", "ppo", "tqc"):
         for seed in args.seeds:
-            result = evaluate(policy, seed)
+            result = evaluate(policy, seed, args.backend)
             runs.append(result["summary"])
             (args.output / f"{policy}-{seed}.json").write_text(json.dumps(result, allow_nan=False))
         rows = [r for r in runs if r["policy"] == policy]
