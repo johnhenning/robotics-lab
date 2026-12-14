@@ -48,17 +48,11 @@ uv run --project slam-lab --locked --extra benchmark --isolated \
 The script associates RGB and depth timestamps within 20 ms and converts depth values to metres by dividing by 5,000. It assumes Freiburg 1 intrinsics. The tracker receives calibrated packets. A separate callback reads the reference trajectory after the method closes.
 
 ```sh
-uv run --no-project --python 3.14 python - <<'PY'
-import json
-from pathlib import Path
-
-run = Path("slam-lab/reports/handbook-rgbd-01")
-report = json.loads((run / "results.json").read_text())
-score = report["metrics"]["final"]
-print(report["sampled_frames"], report["estimate_fraction"], score["matched_poses"])
-print(score["alignment"], score["ate_rmse_m"], report["statistics"]["push_latency_ms"])
-PY
+uv run --no-project --python 3.14 \
+  python robotics-lab/examples/handbook/inspect_rgbd.py slam-lab/reports/handbook-rgbd-01
 ```
+
+[Edit inspect_rgbd.py](https://github.com/johnhenning/robotics-lab/blob/main/examples/handbook/inspect_rgbd.py). Pass a different benchmark output directory to inspect another run. To compare short-term drift, print `rpe_translation_rmse_m` from `score` alongside the aligned trajectory error.
 
 A local rehearsal paired 792 of 798 colour images. The tracker emitted 792 poses and 790 matched reference timestamps. Absolute trajectory error after rigid SE(3) alignment was 36.4 mm RMS. The reference stream has a different sampling rate. Use `estimate_fraction` to measure tracking coverage and `sampled_gt_match_fraction` to measure scoring coverage. Push latency measures the adapter call. Replay throughput also includes decoding, validation, hashing and final drain. This exercise measures odometry without loop closure.
 
