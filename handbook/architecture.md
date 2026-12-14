@@ -6,19 +6,19 @@ RoboLab is a group of sibling Git repositories. The integration point is [roboti
 
 | Repository | Open this first | Change here |
 |---|---|---|
-| [robotics-lab](https://github.com/johnhenning/robotics-lab) | `examples/navigation.py`, `examples/worker.py` | Episode wiring, inputs, evaluation and remote worker protocol |
-| [robotics-core](https://github.com/johnhenning/robotics-core) | `src/robotics_core/transport.py`, `native/` | Clock, freshness and Rust transport |
-| [robotics-runtime](https://github.com/johnhenning/robotics-runtime) | `include/`, `src/robotics_runtime/batch.py` | C++ dispatch and experiment queues |
-| [robotics-sim](https://github.com/johnhenning/robotics-sim) | `src/robotics_sim/crossing.py` | Physics, sensors, disturbances |
-| [slam-lab](https://github.com/johnhenning/slam-lab) | `src/slam_lab/rgbd.py` | Recorded camera tracking and SLAM research |
-| [robotics-belief](https://github.com/johnhenning/robotics-belief) | `src/robotics_belief/ekf.py` | Probabilistic state updates |
-| [perception-lab](https://github.com/johnhenning/perception-lab) | `src/perception_lab/tracking.py` | Scan tracks, grid updates, depth projection |
-| [prediction-lab](https://github.com/johnhenning/prediction-lab) | `src/prediction_lab/interaction.py` | Forecasts, closest approach and risk |
+| [robotics-lab](https://github.com/johnhenning/robotics-lab) | `examples/navigation.py`, `examples/worker.py`, `src/robotics_lab/timing.py` | Episode wiring, inputs, evaluation and remote worker protocol |
+| [robotics-core](https://github.com/johnhenning/robotics-core) | `src/robotics_core/timing.py`, `transport.py`, `native/src/channel.rs` | Clock, freshness and Rust transport |
+| [robotics-runtime](https://github.com/johnhenning/robotics-runtime) | `include/`, `src/robotics_runtime/scheduler.py`, `batch.py` | C++ dispatch and experiment queues |
+| [robotics-sim](https://github.com/johnhenning/robotics-sim) | `src/robotics_sim/scenes.py`, `crossing.py`, `geometry.py` | Physics, sensors, disturbances |
+| [slam-lab](https://github.com/johnhenning/slam-lab) | [Package map](estimation.md#find-a-slam-implementation), `src/slam_lab/rgbd.py` | Recorded camera tracking and SLAM research |
+| [robotics-belief](https://github.com/johnhenning/robotics-belief) | `src/robotics_belief/ekf.py`, `smoothing.py` | Probabilistic state updates |
+| [perception-lab](https://github.com/johnhenning/perception-lab) | `src/perception_lab/segmentation.py`, `tracking.py` | Scan tracks, grid updates, depth projection |
+| [prediction-lab](https://github.com/johnhenning/prediction-lab) | `src/prediction_lab/history.py`, `risk.py`, `metrics.py` | Forecasts, closest approach and risk |
 | [reasoning-lab](https://github.com/johnhenning/reasoning-lab) | `src/reasoning_lab/behavior.py` | Task transitions and recovery |
-| [motion-planning-lab](https://github.com/johnhenning/motion-planning-lab) | `src/motion_planning_lab/grid.py` | Grid search and route feasibility |
-| [control-lab](https://github.com/johnhenning/control-lab) | `src/control_lab/drive.py` | Feedback laws and differential drive |
-| [robotics-bench](https://github.com/johnhenning/robotics-bench) | `src/robotics_bench/datasets.py` | Dataset validation, scoring and export |
-| [robotics-viz](https://github.com/johnhenning/robotics-viz) | `src/robotics_viz/studio.py`, `web/` beside it | Session, recordings, HTTP and browser views |
+| [motion-planning-lab](https://github.com/johnhenning/motion-planning-lab) | `src/motion_planning_lab/grid.py`, `clearance.py` | Grid search and route feasibility |
+| [control-lab](https://github.com/johnhenning/control-lab) | `src/control_lab/drive.py`, `tracking.py` | Feedback laws and differential drive |
+| [robotics-bench](https://github.com/johnhenning/robotics-bench) | `src/robotics_bench/datasets.py`, `timing.py` | Dataset validation, scoring and export |
+| [robotics-viz](https://github.com/johnhenning/robotics-viz) | `src/robotics_viz/studio.py`, `recording.py`, `web/` | Session, recordings, HTTP and browser views |
 
 ## From a scan to a command
 
@@ -43,3 +43,17 @@ To add a feedback law, implement it in `control-lab` and test saturation and res
 ## From code to a release
 
 [Python reference](api/index.md) links symbols to their source revisions. The Mac mini runs a packaged Studio release with separate private data and recordings. Editing a checkout changes local runs only. A docs publish updates static files independently. See [contributing and publishing](contribute.md).
+
+## Update a caller after a move
+
+If a function moves, keep its existing package import available for users. Inside the package, import from the defining module so a dependency never has to import a partially initialized package. For example, `robotics_runtime.telemetry` imports `Event` from `scheduler`, and callers can still import `Event` from `robotics_runtime`. Test that these names refer to the same object.
+
+When a data type crosses a package boundary, check a consumer against an installed wheel. The following example builds prediction-lab and runs its forecast guide outside the development environment. Start in the workspace directory. Use an empty output directory so the wildcard selects one wheel.
+
+```sh
+
+uv build --wheel prediction-lab --out-dir prediction-lab/reports/guide-wheel
+uv run --no-project --python 3.14 --isolated --with prediction-lab/reports/guide-wheel/*.whl prediction-lab/examples/guide/forecast.py
+```
+
+If you change a native interface, rebuild the [transport or scheduler](runtime.md) before running the integration checks. Refresh the [API pages](api/index.md) after the owning change reaches main.

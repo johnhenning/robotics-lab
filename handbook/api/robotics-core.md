@@ -2,11 +2,11 @@
 
 Timestamp observations and transport messages.
 
-[All packages](index.md) · [Source at `75fc81fc28`](https://github.com/johnhenning/robotics-core/tree/75fc81fc2871bbc5625a086065189109f7071cb2/src)
+[All packages](index.md) · [Source at `74552bbdb0`](https://github.com/johnhenning/robotics-core/tree/74552bbdb04e20052bd4814557873ff081c6f3e2/src)
 
-## `robotics_core`
+## `robotics_core.timing`
 
-Shared observation metadata.
+Observation time and freshness within a single clock domain.
 
 ### `Stamp`
 
@@ -20,7 +20,7 @@ class Stamp:
     def usable(self, now_ns: int, clock: str, max_age_ns: int) -> bool: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-core/blob/75fc81fc2871bbc5625a086065189109f7071cb2/src/robotics_core/__init__.py#L7)
+[View source](https://github.com/johnhenning/robotics-core/blob/74552bbdb04e20052bd4814557873ff081c6f3e2/src/robotics_core/timing.py#L12)
 
 ## `robotics_core.transport`
 
@@ -36,7 +36,7 @@ class Message:
     payload: bytes
 ```
 
-[View source](https://github.com/johnhenning/robotics-core/blob/75fc81fc2871bbc5625a086065189109f7071cb2/src/robotics_core/transport.py#L19)
+[View source](https://github.com/johnhenning/robotics-core/blob/74552bbdb04e20052bd4814557873ff081c6f3e2/src/robotics_core/transport.py#L19)
 
 ### `Channel`
 
@@ -61,4 +61,4 @@ class Channel:
     def close(self) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-core/blob/75fc81fc2871bbc5625a086065189109f7071cb2/src/robotics_core/transport.py#L32)
+[View source](https://github.com/johnhenning/robotics-core/blob/74552bbdb04e20052bd4814557873ff081c6f3e2/src/robotics_core/transport.py#L32)

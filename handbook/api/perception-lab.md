@@ -2,22 +2,7 @@
 
 Project depth, track objects and map occupancy.
 
-[All packages](index.md) · [Source at `7b0990af0d`](https://github.com/johnhenning/perception-lab/tree/7b0990af0d84a0803e07ac5e116e5e41c7434264/src)
-
-## `perception_lab`
-
-Planar scan geometry.
-
-### `clearance`
-
-```python
-def clearance(
-    points: Iterable[tuple[float, float]],
-    half_width: float,
-) -> float | None: ...
-```
-
-[View source](https://github.com/johnhenning/perception-lab/blob/7b0990af0d84a0803e07ac5e116e5e41c7434264/src/perception_lab/__init__.py#L12)
+[All packages](index.md) · [Source at `9e59c75db2`](https://github.com/johnhenning/perception-lab/tree/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src)
 
 ## `perception_lab.occupancy`
 
@@ -46,7 +31,21 @@ class OccupancyGrid:
     def occupied(self, threshold: float=0.7) -> list[tuple[float, float, float]]: ...
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/7b0990af0d84a0803e07ac5e116e5e41c7434264/src/perception_lab/occupancy.py#L9)
+[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/occupancy.py#L9)
+
+## `perception_lab.planar`
+
+Planar scan coordinates and sensor-frame clearance in metres.
+
+### `clearance`
+
+Find the nearest forward hit within the inclusive lateral bounds.
+
+```python
+def clearance(points: Iterable[Point], half_width: float) -> float | None: ...
+```
+
+[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/planar.py#L10)
 
 ## `perception_lab.rgbd`
 
@@ -65,7 +64,7 @@ class Intrinsics:
     cy: float
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/7b0990af0d84a0803e07ac5e116e5e41c7434264/src/perception_lab/rgbd.py#L11)
+[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/rgbd.py#L11)
 
 ### `PointCloud`
 
@@ -79,7 +78,7 @@ class PointCloud:
     uv: NDArray[np.intp]
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/7b0990af0d84a0803e07ac5e116e5e41c7434264/src/perception_lab/rgbd.py#L27)
+[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/rgbd.py#L27)
 
 ### `backproject`
 
@@ -97,11 +96,11 @@ def backproject(
 ) -> PointCloud: ...
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/7b0990af0d84a0803e07ac5e116e5e41c7434264/src/perception_lab/rgbd.py#L35)
+[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/rgbd.py#L35)
 
-## `perception_lab.tracking`
+## `perception_lab.segmentation`
 
-Compact clusters and causal, ego-compensated tracks in a fixed planar frame.
+Extract compact clusters from one ordered scan at its acquisition pose.
 
 ### `Cluster`
 
@@ -115,25 +114,7 @@ class Cluster:
     hits: int
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/7b0990af0d84a0803e07ac5e116e5e41c7434264/src/perception_lab/tracking.py#L12)
-
-### `Track`
-
-```python
-@dataclass(frozen=True, slots=True)
-class Track:
-    track_id: int
-    stamp_ns: int
-    position: Point
-    velocity: Point | None
-    radius: float
-    hits: int
-    # The tracker never emits extrapolated positions.
-    @property
-    def observed(self) -> bool: ...
-```
-
-[View source](https://github.com/johnhenning/perception-lab/blob/7b0990af0d84a0803e07ac5e116e5e41c7434264/src/perception_lab/tracking.py#L21)
+[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/segmentation.py#L11)
 
 ### `Segmenter`
 
@@ -155,7 +136,29 @@ class Segmenter:
     ) -> tuple[Cluster, ...]: ...
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/7b0990af0d84a0803e07ac5e116e5e41c7434264/src/perception_lab/tracking.py#L36)
+[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/segmentation.py#L20)
+
+## `perception_lab.tracking`
+
+Causal association and velocity filtering for a stream of planar scans.
+
+### `Track`
+
+```python
+@dataclass(frozen=True, slots=True)
+class Track:
+    track_id: int
+    stamp_ns: int
+    position: Point
+    velocity: Point | None
+    radius: float
+    hits: int
+    # The tracker never emits extrapolated positions.
+    @property
+    def observed(self) -> bool: ...
+```
+
+[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/tracking.py#L14)
 
 ### `ScanTracker`
 
@@ -182,4 +185,4 @@ class ScanTracker:
     ) -> tuple[Track, ...]: ...
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/7b0990af0d84a0803e07ac5e116e5e41c7434264/src/perception_lab/tracking.py#L101)
+[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/tracking.py#L28)

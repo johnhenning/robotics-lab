@@ -2,23 +2,7 @@
 
 Forecast motion and assess interactions.
 
-[All packages](index.md) · [Source at `e3912cf548`](https://github.com/johnhenning/prediction-lab/tree/e3912cf5487288efd22cc4a1737f0058cd990220/src)
-
-## `prediction_lab`
-
-Planar motion forecasting.
-
-### `forecast`
-
-```python
-def forecast(
-    position: tuple[float, float],
-    velocity: tuple[float, float],
-    seconds: float,
-) -> tuple[float, float]: ...
-```
-
-[View source](https://github.com/johnhenning/prediction-lab/blob/e3912cf5487288efd22cc4a1737f0058cd990220/src/prediction_lab/__init__.py#L11)
+[All packages](index.md) · [Source at `4fcaef69ab`](https://github.com/johnhenning/prediction-lab/tree/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src)
 
 ## `prediction_lab.benchmark`
 
@@ -32,11 +16,11 @@ Evaluate independent noise draws at one fixed forecast origin per scenario.
 def compare(seed: int=41, trials: int=200) -> dict[str, object]: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/e3912cf5487288efd22cc4a1737f0058cd990220/src/prediction_lab/benchmark.py#L21)
+[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/benchmark.py#L23)
 
-## `prediction_lab.history`
+## `prediction_lab.contracts`
 
-Causal trajectory fits for planar positions in a fixed frame.
+Nanosecond timestamps and planar track samples shared by all models.
 
 ### `Forecast`
 
@@ -55,7 +39,31 @@ class Forecast:
     def radius95_m(self) -> float: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/e3912cf5487288efd22cc4a1737f0058cd990220/src/prediction_lab/history.py#L13)
+[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/contracts.py#L12)
+
+### `validate_sample`
+
+```python
+def validate_sample(t: int, point: Point) -> None: ...
+```
+
+[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/contracts.py#L36)
+
+## `prediction_lab.history`
+
+Causal motion baselines in a fixed planar frame.
+
+### `forecast`
+
+```python
+def forecast(
+    position: tuple[float, float],
+    velocity: tuple[float, float],
+    seconds: float,
+) -> tuple[float, float]: ...
+```
+
+[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/history.py#L13)
 
 ### `predict`
 
@@ -73,33 +81,7 @@ def predict(
 ) -> tuple[Forecast, ...]: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/e3912cf5487288efd22cc4a1737f0058cd990220/src/prediction_lab/history.py#L44)
-
-### `Score`
-
-```python
-@dataclass(frozen=True, slots=True)
-class Score:
-    ade_m: float
-    fde_m: float
-    coverage95: float
-    mean_nll: float
-```
-
-[View source](https://github.com/johnhenning/prediction-lab/blob/e3912cf5487288efd22cc4a1737f0058cd990220/src/prediction_lab/history.py#L147)
-
-### `evaluate`
-
-One forecast window with exactly matching, ordered ground-truth targets.
-
-```python
-def evaluate(
-    predictions: Sequence[Forecast],
-    truth: Sequence[Observation],
-) -> Score: ...
-```
-
-[View source](https://github.com/johnhenning/prediction-lab/blob/e3912cf5487288efd22cc4a1737f0058cd990220/src/prediction_lab/history.py#L154)
+[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/history.py#L23)
 
 ## `prediction_lab.interaction`
 
@@ -116,7 +98,7 @@ class Approach:
     first_contact_s: float | None
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/e3912cf5487288efd22cc4a1737f0058cd990220/src/prediction_lab/interaction.py#L10)
+[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/interaction.py#L10)
 
 ### `closest_approach`
 
@@ -134,7 +116,50 @@ def closest_approach(
 ) -> Approach: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/e3912cf5487288efd22cc4a1737f0058cd990220/src/prediction_lab/interaction.py#L17)
+[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/interaction.py#L17)
+
+## `prediction_lab.metrics`
+
+Offline evaluation against held-out position or contact labels.
+
+### `Score`
+
+```python
+@dataclass(frozen=True, slots=True)
+class Score:
+    ade_m: float
+    fde_m: float
+    coverage95: float
+    mean_nll: float
+```
+
+[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/metrics.py#L11)
+
+### `evaluate`
+
+One forecast window with exactly matching, ordered ground-truth targets.
+
+```python
+def evaluate(
+    predictions: Sequence[Forecast],
+    truth: Sequence[Observation],
+) -> Score: ...
+```
+
+[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/metrics.py#L18)
+
+### `brier_score`
+
+Mean squared probability error against aligned binary contact labels.
+
+```python
+def brier_score(
+    probabilities: Sequence[float],
+    outcomes: Sequence[bool],
+) -> float: ...
+```
+
+[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/metrics.py#L39)
 
 ## `prediction_lab.risk`
 
@@ -152,7 +177,7 @@ def collision_probability(
 ) -> float: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/e3912cf5487288efd22cc4a1737f0058cd990220/src/prediction_lab/risk.py#L15)
+[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/risk.py#L16)
 
 ### `trajectory_risk`
 
@@ -168,17 +193,4 @@ def trajectory_risk(
 ) -> tuple[float, ...]: ...
 ```
 
-[View source](https://github.com/johnhenning/prediction-lab/blob/e3912cf5487288efd22cc4a1737f0058cd990220/src/prediction_lab/risk.py#L52)
-
-### `brier_score`
-
-Mean squared probability error against aligned binary contact labels.
-
-```python
-def brier_score(
-    probabilities: Sequence[float],
-    outcomes: Sequence[bool],
-) -> float: ...
-```
-
-[View source](https://github.com/johnhenning/prediction-lab/blob/e3912cf5487288efd22cc4a1737f0058cd990220/src/prediction_lab/risk.py#L87)
+[View source](https://github.com/johnhenning/prediction-lab/blob/4fcaef69ab1b94f18e05cf92a7b16b23a0604e84/src/prediction_lab/risk.py#L53)

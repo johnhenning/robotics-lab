@@ -2,19 +2,7 @@
 
 Select task actions and recovery behavior.
 
-[All packages](index.md) · [Source at `8de4d82069`](https://github.com/johnhenning/reasoning-lab/tree/8de4d82069f5662e625cb05748392e817ce3b354/src)
-
-## `reasoning_lab`
-
-Task decisions for the corridor scenario.
-
-### `decide`
-
-```python
-def decide(*, localized: bool, blocked: bool | None) -> str: ...
-```
-
-[View source](https://github.com/johnhenning/reasoning-lab/blob/8de4d82069f5662e625cb05748392e817ce3b354/src/reasoning_lab/__init__.py#L8)
+[All packages](index.md) · [Source at `f66918c2c9`](https://github.com/johnhenning/reasoning-lab/tree/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src)
 
 ## `reasoning_lab.behavior`
 
@@ -30,7 +18,7 @@ class Facts:
     arrived: bool
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/8de4d82069f5662e625cb05748392e817ce3b354/src/reasoning_lab/behavior.py#L11)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L11)
 
 ### `Result`
 
@@ -41,7 +29,7 @@ class Result:
     action: str = ''
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/8de4d82069f5662e625cb05748392e817ce3b354/src/reasoning_lab/behavior.py#L18)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L18)
 
 ### `sequence`
 
@@ -51,7 +39,7 @@ Visit children until failure or running. Recheck from the first child each tick.
 def sequence(*children: Node) -> Node: ...
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/8de4d82069f5662e625cb05748392e817ce3b354/src/reasoning_lab/behavior.py#L42)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L42)
 
 ### `selector`
 
@@ -61,7 +49,7 @@ Visit alternatives until success or running.
 def selector(*children: Node) -> Node: ...
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/8de4d82069f5662e625cb05748392e817ce3b354/src/reasoning_lab/behavior.py#L47)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L47)
 
 ### `condition`
 
@@ -69,7 +57,7 @@ def selector(*children: Node) -> Node: ...
 def condition(test: Callable[[Facts], bool]) -> Node: ...
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/8de4d82069f5662e625cb05748392e817ce3b354/src/reasoning_lab/behavior.py#L52)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L52)
 
 ### `request`
 
@@ -77,7 +65,17 @@ def condition(test: Callable[[Facts], bool]) -> Node: ...
 def request(action: str) -> Node: ...
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/8de4d82069f5662e625cb05748392e817ce3b354/src/reasoning_lab/behavior.py#L56)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L56)
+
+### `decide`
+
+Evaluate the default navigation tree for one unfinished goal.
+
+```python
+def decide(*, localized: bool, blocked: bool | None) -> str: ...
+```
+
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L73)
 
 ### `Transition`
 
@@ -93,7 +91,7 @@ class Transition:
     recovery_ticks: int
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/8de4d82069f5662e625cb05748392e817ce3b354/src/reasoning_lab/behavior.py#L74)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L79)
 
 ### `NavigationTask`
 
@@ -122,4 +120,4 @@ class NavigationTask:
     ) -> Transition: ...
 ```
 
-[View source](https://github.com/johnhenning/reasoning-lab/blob/8de4d82069f5662e625cb05748392e817ce3b354/src/reasoning_lab/behavior.py#L84)
+[View source](https://github.com/johnhenning/reasoning-lab/blob/f66918c2c9b80e604e3ace1b96b95a5d4e929d37/src/reasoning_lab/behavior.py#L89)

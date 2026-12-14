@@ -2,54 +2,7 @@
 
 Generate sensor observations and step simulated robots.
 
-[All packages](index.md) · [Source at `cdcefdd98e`](https://github.com/johnhenning/robotics-sim/tree/cdcefdd98e663ae580cf7f48c48dcf32effb223a/src)
-
-## `robotics_sim`
-
-Headless physics adapters. All positions are metres in Z-up world coordinates.
-
-### `Frame`
-
-```python
-@dataclass(frozen=True)
-class Frame:
-    seconds: float
-    segments: np.ndarray
-    radii: np.ndarray
-    contacts: int
-    done: bool
-```
-
-[View source](https://github.com/johnhenning/robotics-sim/blob/cdcefdd98e663ae580cf7f48c48dcf32effb223a/src/robotics_sim/__init__.py#L11)
-
-### `humanoid`
-
-Run Humanoid-v5. Close the generator on early exit.
-
-```python
-def humanoid(
-    policy: Callable[[np.ndarray], np.ndarray],
-    *,
-    seed: int=0,
-    steps: int=250,
-) -> Iterator[Frame]: ...
-```
-
-[View source](https://github.com/johnhenning/robotics-sim/blob/cdcefdd98e663ae580cf7f48c48dcf32effb223a/src/robotics_sim/__init__.py#L19)
-
-### `corridor`
-
-Scripted range sensor. Return time, origin and world hits for two scene variants.
-
-```python
-def corridor(
-    *,
-    changed: bool=False,
-    count: int=60,
-) -> Iterator[tuple[float, np.ndarray, np.ndarray]]: ...
-```
-
-[View source](https://github.com/johnhenning/robotics-sim/blob/cdcefdd98e663ae580cf7f48c48dcf32effb223a/src/robotics_sim/__init__.py#L57)
+[All packages](index.md) · [Source at `a3f948311d`](https://github.com/johnhenning/robotics-sim/tree/a3f948311d09cf0ef33cb980a374aeca7d42f230/src)
 
 ## `robotics_sim.crossing`
 
@@ -67,7 +20,7 @@ class Observation:
     local_xy: np.ndarray
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/cdcefdd98e663ae580cf7f48c48dcf32effb223a/src/robotics_sim/crossing.py#L23)
+[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/crossing.py#L23)
 
 ### `Reference`
 
@@ -81,7 +34,7 @@ class Reference:
     contact: bool
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/cdcefdd98e663ae580cf7f48c48dcf32effb223a/src/robotics_sim/crossing.py#L32)
+[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/crossing.py#L32)
 
 ### `Crossing`
 
@@ -108,7 +61,7 @@ class Crossing:
     def advance(self, vx: float, vy: float) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/cdcefdd98e663ae580cf7f48c48dcf32effb223a/src/robotics_sim/crossing.py#L48)
+[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/crossing.py#L48)
 
 ## `robotics_sim.fetch`
 
@@ -129,7 +82,7 @@ class Observation:
     goal: Point
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/cdcefdd98e663ae580cf7f48c48dcf32effb223a/src/robotics_sim/fetch.py#L14)
+[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/fetch.py#L14)
 
 ### `Reference`
 
@@ -147,7 +100,7 @@ class Reference:
     truncated: bool
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/cdcefdd98e663ae580cf7f48c48dcf32effb223a/src/robotics_sim/fetch.py#L26)
+[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/fetch.py#L26)
 
 ### `FetchPickAndPlace`
 
@@ -162,7 +115,7 @@ class FetchPickAndPlace:
     def close(self) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/cdcefdd98e663ae580cf7f48c48dcf32effb223a/src/robotics_sim/fetch.py#L43)
+[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/fetch.py#L43)
 
 ### `scripted_action`
 
@@ -172,4 +125,68 @@ Experimental 25 Hz feedback baseline. Approach, grasp, lift, then carry and hold
 def scripted_action(obs: Observation) -> np.ndarray: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-sim/blob/cdcefdd98e663ae580cf7f48c48dcf32effb223a/src/robotics_sim/fetch.py#L115)
+[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/fetch.py#L115)
+
+## `robotics_sim.geometry`
+
+World-space geometry for MuJoCo body recordings.
+
+### `capsule_geometry`
+
+Refresh derived state and snapshot capsule endpoints and radii in metres.
+
+```python
+def capsule_geometry(
+    model: _Model,
+    data: _Data,
+) -> tuple[np.ndarray, np.ndarray]: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/geometry.py#L19)
+
+## `robotics_sim.scenes`
+
+Headless physics adapters. All positions are metres in Z-up world coordinates.
+
+### `Frame`
+
+```python
+@dataclass(frozen=True)
+class Frame:
+    seconds: float
+    segments: np.ndarray
+    radii: np.ndarray
+    contacts: int
+    done: bool
+```
+
+[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/scenes.py#L13)
+
+### `humanoid`
+
+Run Humanoid-v5. Close the generator on early exit.
+
+```python
+def humanoid(
+    policy: Callable[[np.ndarray], np.ndarray],
+    *,
+    seed: int=0,
+    steps: int=250,
+) -> Iterator[Frame]: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/scenes.py#L21)
+
+### `corridor`
+
+Scripted range sensor. Return time, origin and world hits for two scene variants.
+
+```python
+def corridor(
+    *,
+    changed: bool=False,
+    count: int=60,
+) -> Iterator[tuple[float, np.ndarray, np.ndarray]]: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-sim/blob/a3f948311d09cf0ef33cb980a374aeca7d42f230/src/robotics_sim/scenes.py#L47)
