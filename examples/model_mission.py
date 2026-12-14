@@ -49,10 +49,16 @@ from pydantic_ai.models.test import TestModel
 from reasoning_lab.models import ModelPolicy
 
 from robotics_lab import artifacts
+from robotics_lab.warehouse import WAREHOUSE_METHODS
 
 
 def run_mission(
-    policy: ModelPolicy | None, store: Path, seed: int = 41, *, mode: str = "changed"
+    policy: ModelPolicy | None,
+    store: Path,
+    seed: int = 41,
+    *,
+    mode: str = "changed",
+    backend: str = "cpp",
 ) -> dict[str, Any]:
     """Drive only a local MuJoCo episode, record every frame and return the run summary."""
     run = trial(
@@ -64,6 +70,7 @@ def run_mission(
         pass_memory=True,
         guidance="interactive",
         controller="mpc",
+        backend=backend,
     )
     identifier = uuid4().hex
     for frame in run["frames"]:
@@ -98,18 +105,18 @@ def choose_policy() -> ModelPolicy:
     raise ValueError("Unknown provider or missing model name")
 
 
-def paired_runs(store: Path) -> dict[str, Any]:
+def paired_runs(store: Path, *, backend: str = "cpp") -> dict[str, Any]:
     """Run each decision policy on identical seeds. Limit repeated requests to local inference."""
     if os.environ.get("ROBOLAB_MODEL_PROVIDER", "test") not in ("test", "system-one"):
         raise ValueError("The multi-episode comparison supports only test and system-one")
     pairs = []
     for mode in ("changed", "crossing"):
         for seed in (41, 77, 137, 503):
-            row: dict[str, Any] = dict(mode=mode, seed=seed)
+            row: dict[str, Any] = dict(mode=mode, seed=seed, backend=backend)
             for label in ("lookahead", "model"):
                 with choose_policy() if label == "model" else nullcontext() as policy:
                     start = perf_counter()
-                    run = run_mission(policy, store, seed, mode=mode)
+                    run = run_mission(policy, store, seed, mode=mode, backend=backend)
                     elapsed = perf_counter() - start
                     summary = run["summary"]
                     reasons = summary["agent_reasons"]
@@ -137,16 +144,17 @@ def main() -> None:
         "--compare", action="store_true", help="Pair eight local runs with lookahead"
     )
     parser.add_argument("--store", type=Path, default=Path("reports/experiments"))
+    parser.add_argument("--backend", choices=WAREHOUSE_METHODS["backend"], default="cpp")
     args = parser.parse_args()
     if args.compare:
-        paired = paired_runs(args.store)
+        paired = paired_runs(args.store, backend=args.backend)
         report = args.store / f"pairs-{paired['experiment_id']}.json"
         with report.open("x") as output:
             json.dump(paired, output, indent=2, allow_nan=False)
         print(json.dumps({**paired, "path": str(report)}, indent=2, allow_nan=False))
         return
     with choose_policy() as selected:
-        result = run_mission(selected, args.store)
+        result = run_mission(selected, args.store, backend=args.backend)
         print(json.dumps(result, indent=2, allow_nan=False))
         if selected.snapshot()["status"] == "failed":
             raise SystemExit("Provider failed. Review the saved fallback trace.")

@@ -12,19 +12,19 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from control_lab import PID, lqr, mpc, proportional
 from motion_planning_lab import astar, blocked, conservative_astar
-from perception_lab import OccupancyGrid, ScanTracker, Segmenter
-from prediction_lab import closest_approach, predict
+from perception_lab import Segmenter
+from prediction_lab import closest_approach
 from prediction_lab.risk import trajectory_risk
 from reasoning_lab import NavigationTask, decide
 from reasoning_lab.agent import DecisionAgent
-from robotics_belief import Gaussian, nees, nis
+from robotics_belief import Gaussian, nees
 from robotics_core import Stamp
 from robotics_core.transport import Channel
-from robotics_sim.crossing import GOAL, HZ, LENGTH, PRIOR, START, WALL, Crossing, Observation
+from robotics_sim.crossing import GOAL, HZ, LENGTH, PRIOR, WALL, Crossing, Observation
+from warehouse_components import Components, assemble
 
-from robotics_lab.navigation import Object, Planner, Route, limit
+from robotics_lab.navigation import Object, Route
 from robotics_lab.supervision import CommandGate, validate_workflow
 from robotics_lab.warehouse import WAREHOUSE_METHODS, add_method_arguments, resolve_methods
 
@@ -60,21 +60,20 @@ def model_snapshot(policy: ModelPolicy, *, selected: bool = False) -> dict[str, 
 class Navigator:
     def __init__(
         self,
-        tracker: ScanTracker,
-        planner: Planner,
+        components: Components,
         channel: Channel,
         *,
         methods: dict[str, str] | None = None,
     ) -> None:
         self.methods = resolve_methods(methods or {})
-        self.tracker = tracker
-        self.planner = planner
+        self.components = components
+        self.tracker = components.tracker
+        self.planner = components.planner
         self.channel = channel
         self.history: dict[int, list[tuple[int, tuple[float, float]]]] = defaultdict(list)
-        self.pose = Gaussian([START[0] + 0.085, -0.07], np.eye(2) * 0.12**2, 0)
         self.goal = GOAL
         self.speed_cap = 1.05
-        self.grid = OccupancyGrid()
+        self.grid = components.grid
         self.task = NavigationTask(["goal"], max_recovery_ticks=TIMEOUT_TICKS + 1)
         self.reasoning = "baseline"
         self.workflow: DecisionAgent | None = None
@@ -83,17 +82,15 @@ class Navigator:
         self.guidance = "local"
         self.threat_id: int | None = None
         self.escape: tuple[float, int] | None = None
-        self.pid = [PID(2.8, 0.06, 0.025, 2.0) for _ in range(2)]
 
-    def velocity(self, axis: int, value: float, target: float) -> float:
-        error = target - value
-        if self.controller == "pid":
-            return self.pid[axis].step(error, 1 / HZ)
-        if self.controller == "lqr":
-            return lqr(error, 1 / HZ, 2.0)
-        if self.controller == "mpc":
-            return mpc(value, [target] * 12, 1 / HZ, 2.0)
-        return proportional(error, 1.2 if self.controller == "gentle" else 2.8, 2.0)
+    @property
+    def controller(self) -> str:
+        return self._controller
+
+    @controller.setter
+    def controller(self, method: str) -> None:
+        self.control = self.components.controller(method, HZ)
+        self._controller = method
 
     def observe(self, obs: Observation, previous_limit: str | None = None) -> dict[str, Any]:
         stages = {}
@@ -114,30 +111,12 @@ class Navigator:
             raise RuntimeError("Missing scan")
         scan = np.frombuffer(msg.payload, "<f4").reshape(-1, 2).astype(float)
         mark("Transport")
-        if obs.tick:
-            self.pose = self.pose.predict(obs.delta, np.eye(2) * 0.0015**2, ns)
-        # Robust axis-aligned scan registration against the prior rectangular walls.
-        # Foreground returns and absent walls contribute no absolute pose fixes.
-        for axis, limits in enumerate(((0, LENGTH), (-WALL, WALL))):
-            samples = scan[:, axis]
-            offsets = np.concatenate([wall - samples for wall in limits])
-            good = offsets[np.abs(offsets - self.pose.mean[axis]) < 0.23]
-            if len(good) >= 12:
-                if self.methods["estimation"] == "trimmed-mean":
-                    trim = len(good) // 5
-                    location = np.mean(np.sort(good)[trim:-trim])
-                else:
-                    location = np.median(good)
-                projection = np.eye(2)[axis : axis + 1]
-                fix = Gaussian([location], [[0.01**2]], ns)
-                if self.methods["belief"] == "robust":
-                    # Cauchy weight on the normalized residual, scale 2.5 standard deviations.
-                    inflation = 1 + nis(self.pose, fix, projection) / 2.5**2
-                    fix = Gaussian(fix.mean, fix.cov * inflation, ns)
-                self.pose = self.pose.condition(fix, projection)
-        x, y = map(float, self.pose.mean)
+        belief = self.components.belief.step(ns, obs.delta, scan)
+        x, y = belief["mean"]
+        deviation = belief["planner_margin"]
+        localized = belief["localized"]
         mark("Localization")
-        world = scan + self.pose.mean
+        world = scan + belief["mean"]
         inside = (
             (world[:, 0] > 0.06)
             & (world[:, 0] < LENGTH - 0.06)
@@ -161,17 +140,7 @@ class Navigator:
                 h.clear()
             h.append((ns, tr.position))
             del h[:-18]
-            model = self.methods["prediction"]
-            forecast = (
-                predict(
-                    h,
-                    (0.25, 0.5, 1.0),
-                    adaptive=model == "adaptive",
-                    acceleration_sigma_mps2=0.0 if model == "linear" else 1.5,
-                )
-                if len(h) >= 8
-                else ()
-            )
+            forecast = self.components.forecast.predict(h, (0.25, 0.5, 1.0)) if len(h) >= 8 else ()
             if forecast:
                 forecasts[tr.track_id] = forecast
             moving = tr.velocity is not None and hypot(*tr.velocity) > 0.19
@@ -179,7 +148,6 @@ class Navigator:
                 Object(tr.track_id, tr.position, tuple(f.position for f in forecast), moving)
             )
         mark("Forecast")
-        deviation = 2 * float(np.sqrt(np.trace(self.pose.cov)))
         route = self.planner.plan((x, y), self.goal, objects, deviation)
         # Compare holding with short lateral escapes when the cart is in a crossing path.
         # Use the estimated state and visible tracks, never simulator actor positions.
@@ -236,7 +204,9 @@ class Navigator:
         if route.decision != "clear_lane":
             self.escape = None
         target = route.waypoint
-        reason = decide(localized=deviation < 0.2, blocked=route.decision == "detour")
+        reason = decide(
+            localized=localized, blocked=route.decision == "detour", backend=self.methods["backend"]
+        )
         mark("Planning")
         event = None
         if self.workflow is not None:
@@ -244,7 +214,7 @@ class Navigator:
                 tick=obs.tick,
                 goal=self.goal,
                 position=(x, y),
-                localized=deviation < 0.2,
+                localized=localized,
                 route=route.decision,
                 hazard=route.hazard,
                 scan_count=len(scan),
@@ -255,17 +225,12 @@ class Navigator:
                     self.model_policy, selected=event["reason"] == "Policy selection"
                 )
             mark("Reasoning")
-        vx, vy = limit(
-            self.velocity(0, x, target[0]),
-            self.velocity(1, y, target[1]),
-            self.speed_cap,
-        )
+        vx, vy = self.control.step((x, y), target, self.speed_cap)
         decision = route.decision
         if event and event["action"] == "hold" and decision != "yield":
             decision = "hold"
         if decision in ("arrived", "yield", "hold") or reason == "relocalize":
-            for pid in self.pid:
-                pid.reset()
+            self.control.reset()
             vx = vy = 0.0
         if reason == "relocalize":
             vx = vy = 0.0
@@ -289,7 +254,7 @@ class Navigator:
         candidate = planner((x, y), self.goal, cells, margin=0.08 + deviation)
         task = self.task.tick(
             ns,
-            localized=deviation < 0.2,
+            localized=localized,
             blocked=None if decision in ("yield", "brake", "hold") else decision == "detour",
             reached="goal" if decision == "arrived" else None,
         )
@@ -303,7 +268,10 @@ class Navigator:
             occupied=cells,
             candidate=[[round(a, 4), round(b, 4)] for a, b in candidate],
             risk=risks,
-            cov=self.pose.cov.tolist(),
+            cov=belief["cov"],
+            belief_update={
+                key: belief[key] for key in ("nis", "fixes", "localized", "planner_margin")
+            },
             advisory=reason,
             reason={
                 "clear_lane": "Projected conflict while stationary",
@@ -359,7 +327,10 @@ class Episode:
         supervisor = None
         if safety == "supervised":
             try:
-                from robotics_safety.planar import supervise
+                if choices["backend"] == "cpp":
+                    from robotics_safety.native import supervise
+                else:
+                    from robotics_safety.planar import supervise
             except ImportError as exc:
                 raise RuntimeError(
                     "Supervised simulation requires the robotics-safety sibling with planar support"
@@ -367,13 +338,17 @@ class Episode:
             supervisor = supervise
         workflow = None
         if model_policy is not None:
-            workflow = DecisionAgent(policy=model_policy, policy_name=model_policy.provider)
+            workflow = DecisionAgent(
+                backend=choices["backend"], policy=model_policy, policy_name=model_policy.provider
+            )
         elif reasoning == "apple":
             from reasoning_lab.apple import ApplePolicy
 
-            workflow = DecisionAgent(policy=ApplePolicy(), policy_name="apple")
+            workflow = DecisionAgent(
+                backend=choices["backend"], policy=ApplePolicy(), policy_name="apple"
+            )
         elif reasoning == "agent":
-            workflow = DecisionAgent()
+            workflow = DecisionAgent(backend=choices["backend"])
         validate_stress(noise, dropout, delay)
         changed, actor = MODES[mode]
         self.env = Crossing(
@@ -395,8 +370,7 @@ class Episode:
             tolerance = max(segmenter.noise_m, 3 * sqrt(2) * noise)
             segmenter = Segmenter(noise_m=tolerance)
         self.agent = Navigator(
-            ScanTracker(segmenter=segmenter),
-            Planner(pass_memory=choices["planning"] == "pass-memory"),
+            assemble(choices, segmenter),
             Channel(
                 frame="sensor",
                 clock="sim",
@@ -485,7 +459,12 @@ class Episode:
             )
         )
         frame.update(
-            nees=nees(self.agent.pose, truth.cart, stamp_ns=frame["stamp_ns"], frame="world"),
+            nees=nees(
+                Gaussian(frame["ego"], frame["cov"], frame["stamp_ns"]),
+                truth.cart,
+                stamp_ns=frame["stamp_ns"],
+                frame="world",
+            ),
             cart=truth.cart,
             box=truth.box,
             actor=truth.actor,

@@ -1,10 +1,12 @@
 """Check the live Studio worker, saved metadata and model trace in a local simulator."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
+import numpy as np
 from navigation import Episode, trial
 from robotics_viz.studio import Library, Session
 from worker import local
@@ -24,10 +26,11 @@ def check_session() -> None:
         )
         try:
             assert session.frames[0]["warehouse_methods"] == resolve_methods({})
+            assert session.frames[0]["warehouse_methods"]["backend"] == "cpp"
             choices = {k: v[-1] for k, v in WAREHOUSE_METHODS.items()}
             for overrides in (
                 choices,
-                choices | dict(prediction="linear", perception="calibrated"),
+                choices | dict(backend="cpp", prediction="linear", perception="calibrated"),
             ):
                 session.reset("changed", 41, options=session.options | overrides)
                 while not session.frames[-1]["done"]:
@@ -41,11 +44,53 @@ def check_session() -> None:
                 repeat = trial("changed", 41, False, **overrides)
                 assert overrides.items() <= repeat["config"].items()
                 for live, headless in zip(recording["frames"], repeat["frames"], strict=True):
-                    for key in ("ego", "cov", "objects", "applied"):
+                    for key in ("ego", "cov", "objects", "applied", "belief_update"):
                         assert live[key] == json.loads(json.dumps(headless[key]))
                 print(overrides, len(recording["frames"]))
         finally:
             session.episode.close()
+
+
+def check_injection() -> None:
+    for backend in WAREHOUSE_METHODS["backend"]:
+        native = backend == "cpp"
+        episode = Episode("changed", 41, reasoning="agent", backend=backend)
+        perturbed = Episode("changed", 41, reasoning="agent", backend=backend)
+        try:
+            agent = episode.agent
+            parts = agent.components
+            for stage in (
+                parts.belief,
+                parts.forecast,
+                agent.control,
+                agent.grid,
+                agent.tracker,
+                agent.planner,
+            ):
+                assert ("native" in type(stage).__module__) == native, type(stage)
+            assert ("native" in episode.gate._supervise.__module__) == native
+            # Increase uncertainty alone. Use the identical scan, pose and goal.
+            baseline = episode.step()
+            belief = Mock()
+            belief.step.return_value = dict(
+                mean=baseline["ego"],
+                cov=[[0.02, 0.0], [0.0, 0.02]],
+                fixes=0,
+                nis=[],
+                planner_margin=0.4,
+                localized=False,
+            )
+            perturbed.agent.components = replace(perturbed.agent.components, belief=belief)
+            uncertain = perturbed.step()
+            belief.step.assert_called_once()
+            np.testing.assert_array_equal(uncertain["scan"], baseline["scan"])
+            np.testing.assert_array_equal(uncertain["ego"], baseline["ego"])
+            assert any(baseline["action"]) and baseline["agent"]["evidence"]["localized"]
+            assert not uncertain["agent"]["evidence"]["localized"]
+            assert uncertain["decision"] == "relocalize" and not any(uncertain["action"])
+        finally:
+            episode.close()
+            perturbed.close()
 
 
 def check_observations() -> None:
@@ -109,6 +154,7 @@ def check_scores() -> None:
 
 
 if __name__ == "__main__":
+    check_injection()
     check_session()
     check_observations()
     check_scores()
