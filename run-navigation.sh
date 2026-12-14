@@ -1,4 +1,5 @@
 #!/bin/sh
+# Compatibility entry point for existing checkouts.
 set -eu
 cd "$(dirname "$0")"
-exec sh stack/launch.sh navigation python examples/navigation.py "$@"
+exec uv run --locked robolab navigation "$@"

@@ -2,13 +2,12 @@
 
 import argparse
 import json
-import os
-import shutil
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from . import stack
 from .supervision import validate_workflow
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -118,47 +117,22 @@ def _arguments(options: dict[str, Any]) -> list[str]:
     return args
 
 
-def _environment() -> dict[str, str]:
-    env = os.environ.copy()
-    env.pop("UV_PROJECT_ENVIRONMENT", None)
-    if shutil.which("cargo"):
-        return env
-    toolchain = _ROOT.parent / "robotics-core" / ".toolchain"
-    local = toolchain / "cargo"
-    home = Path(env.get("CARGO_HOME", Path.home() / ".cargo"))
-    for directory in (
-        home / "bin",
-        Path("/opt/homebrew/bin"),
-        Path("/usr/local/bin"),
-        local / "bin",
-    ):
-        if shutil.which("cargo", path=str(directory)):
-            env["PATH"] = os.pathsep.join((str(directory), env.get("PATH", os.defpath)))
-            if directory == local / "bin":
-                env.setdefault("CARGO_HOME", str(local))
-                env.setdefault("RUSTUP_HOME", str(toolchain / "rustup"))
-            break
-    return env
-
-
 def simulate(options: dict[str, Any]) -> dict[str, Any]:
     """Return one complete navigation.trial log. Requires the sibling repositories."""
     args = _arguments(options)
     mode = options.get("mode", "crossing")
     seed = options.get("seed", 41)
-    launcher = _ROOT / "run-navigation.sh"
-    if not launcher.is_file() or not (_ROOT / "examples" / "navigation.py").is_file():
+    script = _ROOT / "examples" / "navigation.py"
+    if not (_ROOT / "stack/uv.lock").is_file() or not script.is_file():
         raise RuntimeError(
             "Warehouse simulation requires an editable robotics-lab checkout with siblings"
         )
     with TemporaryDirectory(prefix="robolab-") as directory:
         output = Path(directory) / "trial"
-        result = subprocess.run(
-            ["sh", launcher, output, "--modes", mode, "--seeds", str(seed), *args],
-            cwd=_ROOT,
-            env=_environment(),
-            stdout=subprocess.DEVNULL,
-        )
-        if result.returncode:
-            raise RuntimeError(f"run-navigation.sh failed with exit status {result.returncode}")
+        command = ["python", str(script), str(output), "--modes", mode, "--seeds", str(seed), *args]
+        try:
+            stack.run("navigation", command, root=_ROOT, stdout=subprocess.DEVNULL)
+        except subprocess.CalledProcessError as exc:
+            raise RuntimeError(f"Navigation failed with exit status {exc.returncode}") from exc
+
         return json.loads((output / f"{mode}-{seed}.json").read_text())

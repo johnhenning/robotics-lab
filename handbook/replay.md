@@ -89,9 +89,9 @@ To import a trusted full navigation trial from `robotics-lab`, run the
 following once with a separate recording directory.
 
 ```sh
-sh run-studio.sh --recordings reports/review --source "Local trial" \
+uv run robolab studio --recordings reports/review --source "Local trial" \
   --ingest reports/run-01/crossing-41.json
-sh run-studio.sh --recordings reports/review
+uv run robolab studio --recordings reports/review
 ```
 
 The first command expects a headless navigation log with top-level

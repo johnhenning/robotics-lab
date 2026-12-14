@@ -36,7 +36,7 @@ The scheduler is header-only for C++ callers. Add the repository with CMake `add
 )
 ```
 
-Build the transport wheel on each target platform. Keep a single matching wheel in `robotics-core/dist` before installing. The final command [checks delivery](#verify-delivery-and-freshness) through the installed extension. Maturin builds the PyO3 bridge with the crate's `python` feature. The core Python package also works without the extension, but creating a channel requires it. An exact `uv sync` can remove the extra wheel. Reinstall it after syncing, or use the overlay in `robotics-lab/run-navigation.sh`.
+Build the transport wheel on each target platform. Keep a single matching wheel in `robotics-core/dist` before installing. The final command [checks delivery](#verify-delivery-and-freshness) through the installed extension. Maturin builds the PyO3 bridge with the crate's `python` feature. The core Python package also works without the extension, but creating a channel requires it. An exact `uv sync` can remove the extra wheel. Reinstall it after syncing. For `uv run robolab navigation`, set `ROBOTICS_TRANSPORT` to the wheel path as described in the [build guide](builds.md#run-the-public-examples).
 
 ## Schedule a finite lane
 

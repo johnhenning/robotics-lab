@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 from collections import Counter, defaultdict
 from dataclasses import asdict
@@ -699,7 +700,7 @@ def trial(
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(prog=os.environ.get("ROBOLAB_CLI_PROG"))
     parser.add_argument("output", type=Path)
     add_method_arguments(parser)
     parser.add_argument("--pass-memory", action="store_true")

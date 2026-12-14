@@ -33,13 +33,18 @@ Specify `--root robotics-bench/data/sha256` for the same cache across working di
 
 ## Compare two navigation runs
 
-Choose fresh output directories. The runner changes directory to `robotics-lab`, so its report paths below are relative to that repository. Use the same seed, scenario, obstacle placement and controller while varying guidance.
+Choose fresh output directories. The CLI resolves paths from the directory
+where you run it. Enter `robotics-lab` to write both logs under its
+`reports/` directory, then return to the workspace to compare them. Keep
+the seed, scenario, obstacle placement and controller fixed while varying guidance.
 
 ```sh
-sh robotics-lab/run-navigation.sh reports/local --safety legacy --modes crossing \
+cd robotics-lab
+uv run robolab navigation reports/local --safety legacy --modes crossing \
   --seeds 503 --obstacle seeded
-sh robotics-lab/run-navigation.sh reports/interactive --safety legacy --modes crossing \
+uv run robolab navigation reports/interactive --safety legacy --modes crossing \
   --seeds 503 --obstacle seeded --guidance interactive
+cd ..
 uv run --project robotics-bench --locked python -m robotics_bench.tracking \
   robotics-bench/reports/paired \
   robotics-lab/reports/local/crossing-503.json \
@@ -86,8 +91,10 @@ The fixed 30 Hz SLAM comparison separately requires an online pose strictly befo
 Run a paced trial, then print its three smallest deadline margins. This requires a full headless navigation log. Studio recordings omit the native event stream.
 
 ```sh
-sh robotics-lab/run-navigation.sh reports/deadlines --safety legacy --paced \
+cd robotics-lab
+uv run robolab navigation reports/deadlines --safety legacy --paced \
   --modes crossing --seeds 503 --obstacle seeded --guidance interactive
+cd ..
 uv run --project robotics-bench --locked python -m robotics_bench.trace_tail \
   --top 3 robotics-lab/reports/deadlines/crossing-503.json
 ```

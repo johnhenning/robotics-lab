@@ -7,19 +7,29 @@ Beliefs, navigation and Studio also need a Rust toolchain with Cargo
 
 ## Run the public examples
 
-Run these commands in robotics-lab. The scripts select a dependency group
-from [the stack project](https://github.com/johnhenning/robotics-lab/tree/main/stack).
-Use new output paths for each run.
+Start in the `robotics-lab` checkout. Run `uv run robolab --help` for the
+command list or `uv run robolab drive --help` for a command's options.
+The CLI selects the dependency group from
+[the stack project](https://github.com/johnhenning/robotics-lab/tree/main/stack)
+and calls uv directly. Local runs require no shell script. Existing
+launch scripts forward to the CLI for compatibility.
+
+Paths supplied to a command are relative to your current working directory.
+Use fresh output paths for each run. The last command starts a local
+server and keeps the terminal busy until you stop it.
 
 ```sh
-sh run-corridor.sh
-sh run-scheduled.sh edf
-sh run-beliefs.sh
-sh run-navigation.sh reports/public-run --safety legacy --modes crossing --seeds 41
-sh run-studio.sh --legacy-only
+uv run robolab check install
+uv run robolab corridor
+uv run robolab scheduled edf
+uv run robolab beliefs
+uv run robolab navigation reports/public-run --safety legacy --modes crossing --seeds 41
+uv run robolab studio --legacy-only
 ```
 
-The last two commands deliberately select the public simulation baseline.
+The first command checks the native body, transport and warehouse imports.
+The scheduled example accepts `edf` (the default) or `fixed`.
+The last two commands select the public simulation baseline.
 Supervised and agent controls require the separately distributed supervisor.
 The public dependency lock contains no private source. The examples never
 require physical hardware. Use the [Studio guide](./studio.md) for the timeline
@@ -34,23 +44,43 @@ and body controls. Pretrained actors, SLAM datasets and GPU models are separate.
 | Studio | Navigation packages, benchmarking, visualization and the C++ body runner |
 
 The base contains the integration package, method registry, core,
-simulation, perception and prediction. For an experiment using the same
-dependencies as Studio, run a tracked script with the Studio group.
+simulation, perception and prediction. The driving and locomotion benchmarks
+use Studio's dependencies and run independently of the live server.
 
 ```sh
-sh stack/launch.sh studio python examples/benchmark_conditions.py reports/ant.json
+uv run robolab drive --modes random --profiles normal --traffic busy --seeds 41 \
+  --sensing fusion --output reports/random-41.json
+uv run robolab conditions reports/ant.json --tasks ant --cases stock --count 2
 ```
 
-Each group shares the stack environment by default. Use a separate
-`UV_PROJECT_ENVIRONMENT` directory per concurrent experiment if groups differ.
-For a prebuilt transport, set `ROBOTICS_TRANSPORT` to the wheel path before
-using a launcher. The override bypasses local Rust compilation. Record that
-wheel's digest with your results.
+Groups share the stack environment by default. Set `ROBOLAB_STACK_ENV` to a
+different directory for each concurrent run if the groups differ. This
+selects the inner stack environment and leaves the CLI environment alone.
+
+To skip local Rust compilation, set `ROBOTICS_TRANSPORT` to a compatible
+wheel path. The beliefs command also accepts that path directly, for example
+`uv run robolab beliefs ../robotics-core/dist/robotics_transport-*.whl`
+when exactly one wheel matches. Record its digest with the results.
+
+## Check an integration
+
+Choose the checks for the components you changed. These commands run locally.
+The last three exercise the private supervisor described below.
+
+| Command | What it exercises |
+| --- | --- |
+| `uv run robolab check install` | Native imports before Gymnasium loads MuJoCo |
+| `uv run robolab check native` | Standalone C++ tests |
+| `uv run robolab check driving` | Driving, sensor modes and recording round trips |
+| `uv run robolab check bodies` | Body control and paired simulation checks |
+| `uv run robolab check studio` | Studio controls, replay and supervised decisions |
+| `uv run robolab check warehouse` | Warehouse method selection and saved settings |
+| `uv run robolab check parity` | Native and Python warehouse traces on the same cases |
 
 ## Run a supervised simulation
 
-Set `ROBOLAB_SAFETY` to the supervisor checkout. The launchers also recognize
-an existing adjacent checkout. They load the Python package and pass the
+Set `ROBOLAB_SAFETY` to the supervisor checkout. The CLI also recognizes
+an existing adjacent checkout. It loads the Python package and passes the
 header directory and a content digest to the isolated warehouse build.
 Changing the header invalidates the cached extension. An empty
 `ROBOLAB_SAFETY` disables discovery. The software does not silently change a
@@ -58,9 +88,9 @@ supervised request into a legacy run.
 
 ```sh
 export ROBOLAB_SAFETY=/path/to/robotics-safety
-sh native/check.sh
-sh run-navigation.sh reports/supervised --modes crossing --seeds 41
-sh run-studio.sh
+uv run robolab check native
+uv run robolab navigation reports/supervised --modes crossing --seeds 41
+uv run robolab studio
 ```
 
 A private uv project can also list `robotics-safety` as a regular dependency
@@ -96,7 +126,7 @@ uv run python stack/lock_headers.py
 uv run python stack/lock_headers.py --check
 uv build native
 uv build bodies
-sh native/check.sh
+uv run robolab check native
 ```
 
 For a Rust change, update both components together. Cargo resolves the
@@ -105,7 +135,7 @@ PyO3 binding. The integration lock selects the repository revision.
 
 ```sh
 uv lock --project stack --upgrade-package robotics-core --upgrade-package robotics-transport
-sh run-beliefs.sh
+uv run robolab beliefs
 ```
 
 The local wheel cache tracks Rust sources, both Cargo manifests and

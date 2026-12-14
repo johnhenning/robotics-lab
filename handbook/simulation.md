@@ -4,17 +4,17 @@ Start in the workspace directory containing `robotics-lab/`, `robotics-sim/` and
 
 ## Compare four corridor layouts
 
-Run one seed through all four combinations of map change and cross traffic. Use a fresh report directory each time. The output directory is relative to the workspace.
+Run one seed through all four combinations of map change and cross traffic.
+Use a fresh output directory under `robotics-lab/reports` each time. The
+example uses the [supervisor](builds.md#run-a-supervised-simulation). Add
+`--safety legacy` for the public baseline.
 
 ```sh
-uv run --project robotics-lab --locked --isolated \
-  --with ./robotics-core/native --with ./robotics-runtime --with ./robotics-core \
-  --with ./robotics-sim --with ./robotics-belief --with ./perception-lab \
-  --with ./prediction-lab --with ./reasoning-lab --with ./control-lab \
-  --with ./motion-planning-lab --with-editable ./robotics-safety \
-  python robotics-lab/examples/navigation.py robotics-lab/reports/tutorial-navigation \
+cd robotics-lab
+uv run robolab navigation reports/tutorial-navigation \
   --modes original changed traffic crossing --seeds 41 \
   --guidance interactive --pass-memory
+cd ..
 ```
 
 | Mode | Crate | Crossing actor |

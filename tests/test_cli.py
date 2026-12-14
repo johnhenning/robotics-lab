@@ -117,7 +117,8 @@ def test_optional_provider_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyP
     root = tmp_path / "robotics-lab"
     root.mkdir()
     (root / "pyproject.toml").touch()
-    (root / "run-navigation.sh").touch()
+    (root / "stack").mkdir()
+    (root / "stack/uv.lock").touch()
     monkeypatch.setattr(catalog, "__file__", str(root / "src" / "robotics_lab" / "catalog.py"))
     optional = tmp_path / "robotics-safety"
     with patch.object(catalog, "installed", return_value={}):

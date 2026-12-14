@@ -1,4 +1,4 @@
-"""Local experiment commands. All simulations use the existing warehouse runner."""
+"""Local experiment commands for RoboLab and its installed providers."""
 
 import argparse
 import json
@@ -10,7 +10,7 @@ from typing import Any
 
 import yaml
 
-from . import artifacts, catalog, warehouse
+from . import artifacts, catalog, experiments, warehouse
 
 type Record = dict[str, Any]
 
@@ -86,6 +86,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--store", type=Path, default=Path("reports/experiments"), help="Experiment directory"
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    experiments.register(commands)
     commands.add_parser("methods", help="List installed and adjacent method providers")
     sim = commands.add_parser("simulate", help="Run a full headless warehouse simulation")
     sim.add_argument(
@@ -120,8 +121,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     replay.add_argument("--frame", type=int)
     compare = commands.add_parser("compare", help="Compare saved results from one package")
     compare.add_argument("experiments", nargs="+", help="Experiment IDs or JSON paths")
-    args = parser.parse_args(argv)
+    args, extra = parser.parse_known_args(argv)
+    if extra and args.command not in experiments.WORKERS:
+        parser.error("unrecognized arguments: " + " ".join(extra))
     try:
+        if experiments.launch(args, extra):
+            return
         if args.command == "methods":
             result = catalog.describe()
         elif args.command == "compare":
@@ -133,6 +138,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         else:
             result = artifacts.save(_run(args), args.store)
         print(json.dumps(result, indent=2, allow_nan=False))
+    except subprocess.CalledProcessError as error:
+        # Child argparse and uv have already reported the specific failure.
+        raise SystemExit(error.returncode) from error
     except (
         ValueError,
         KeyError,
@@ -140,7 +148,6 @@ def main(argv: Sequence[str] | None = None) -> None:
         RuntimeError,
         OSError,
         OverflowError,
-        subprocess.CalledProcessError,
         yaml.YAMLError,
     ) as error:
         parser.error(str(error))

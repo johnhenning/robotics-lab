@@ -145,7 +145,7 @@ Start a separate instance from the configured `robotics-lab` checkout
 after the [quickstart](quickstart.md). If binding fails, stop here.
 
 ```sh
-sh run-studio.sh --port 18788 --recordings reports/http-example
+uv run robolab studio --port 18788 --recordings reports/http-example
 ```
 
 In another terminal, run this only against the instance you just started.

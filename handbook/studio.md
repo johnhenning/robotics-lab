@@ -54,13 +54,22 @@ time. **Busy** adds traffic.
 
 ### Reproduce a traffic experiment
 
-From robotics-lab, run the integration checks and a paired 192-drive
-experiment. Both commands use the locked Studio environment through
-`uv run` and leave the shared session unchanged.
+From the `robotics-lab` checkout, run one drive using the same configuration
+as the Studio example. The commands use the locked Studio environment
+and leave the shared session unchanged.
 
 ```sh
-sh stack/launch.sh studio python examples/check_driving.py
-sh stack/launch.sh studio python examples/benchmark_driving.py \
+uv run robolab drive --modes random --seeds 41 --profiles normal --traffic busy \
+  --sensing fusion --output reports/random-41.json
+```
+
+For a sensor outage comparison, use a fresh output file and set
+`--sensing fusion camera-off lidar-off`. To test the complete integration
+and compare the two driving policies over 192 drives, run the following.
+
+```sh
+uv run robolab check driving
+uv run robolab drive \
   --modes city highway merge crosswalk braking random --seeds 41 42 43 44 \
   --profiles normal cautious --traffic standard busy --sensing fusion oracle \
   --output reports/driving.json
@@ -257,13 +266,13 @@ Studio control labels in robotics-viz. Keep simulator truth outside
 `Pipeline::step`.
 
 After [refreshing the provider pins](./builds.md#change-a-provider), run
-the standalone C++ tests and the full trace comparison from the supervised
-parent workspace.
+the standalone C++ tests, warehouse integration check and full trace comparison
+from the `robotics-lab` checkout with the supervisor installed.
 
 ```sh
-uv sync --reinstall-package robolab-warehouse
-sh robotics-lab/native/check.sh
-uv run python robotics-lab/examples/check_native.py
+uv run robolab check native
+uv run robolab check warehouse
+uv run robolab check parity
 ```
 
 The comparison blocks imports of the individual extension modules and
@@ -603,16 +612,17 @@ at the first fall. Ant runs for up to 450 steps. The TQC variants reuse
 verified local weights. The C++ and Python implementations can diverge
 after contact.
 
-Run the following from a configured parent workspace. The first command
-requires no actor. Use fresh output paths. Add `--backend python` to
-run the reference implementations.
+Start in the parent workspace. These commands write to its `reports/`
+directory. The Ant runs require no trained actor. Use fresh output paths.
+Add `--backend python` to run the reference implementations.
 
 ```sh
-uv run python robotics-lab/examples/benchmark_conditions.py reports/ant60.json
-uv run python robotics-lab/examples/benchmark_conditions.py reports/ant80.json --ant-effort 0.8
-uv run python robotics-lab/examples/benchmark_conditions.py reports/load.json \
+cd robotics-lab
+uv run robolab conditions ../reports/ant60.json
+uv run robolab conditions ../reports/ant80.json --ant-effort 0.8
+uv run robolab conditions ../reports/load.json \
   --tasks humanoid --humanoid-policies tqc-ramp tqc-soft tqc-ballast
-uv run python robotics-lab/examples/benchmark_conditions.py reports/recovery.json \
+uv run robolab conditions ../reports/recovery.json \
   --start 9001 --count 64 --tasks humanoid --cases stock push-left push-right wide-reset slick \
   --humanoid-policies tqc-soft tqc-mirror
 ```
@@ -705,13 +715,13 @@ reuses it for both directions and policies. Studio uses the selected
 or the intermediate 13.75% load.
 
 ```sh
-sh stack/launch.sh studio python examples/benchmark_conditions.py reports/ant18.json \
+uv run robolab conditions reports/ant18.json \
   --tasks ant --start 13001 --count 64 --ant-effort 0.8 --ant-policies stride sprint \
   --cases stock slick grip grip-loaded heavy combined
-sh stack/launch.sh studio python examples/benchmark_conditions.py reports/track18.json \
+uv run robolab conditions reports/track18.json \
   --tasks humanoid --start 14001 --count 96 --humanoid-policies tqc-mirror tqc-track \
   --cases stock push-left push-right --push-window 20 100
-sh stack/launch.sh studio python examples/benchmark_conditions.py reports/load18.json \
+uv run robolab conditions reports/load18.json \
   --tasks humanoid --start 15001 --count 48 --humanoid-policies tqc-ballast tqc-load \
   --cases ballast-125 ballast-1375 ballast-150 slick-125 slick-1375 slick-150
 ```
@@ -785,34 +795,36 @@ in both directions. Push delivery and completion are separate metrics.
 
 #### Run the four benchmarks
 
-From the robotics-lab checkout, choose fresh report paths. These launchers
-run the tracked scripts with uv. The ice and damp cases denote friction
+From the `robotics-lab` checkout, choose fresh report paths. The ice and damp cases denote friction
 coefficients 0.3 and 0.5. The combined case uses 0.4 and 10% payload.
 Forward and rear positions use 5 cm displacements.
 
 ```sh
-sh stack/launch.sh studio python examples/benchmark_conditions.py reports/traction19.json \
+uv run robolab conditions reports/traction19.json \
   --tasks ant --start 24001 --count 64 --ant-effort 0.8 --ant-policies sprint traction \
   --cases ice ice-loaded slick combined damp damp-loaded stock heavy
-sh stack/launch.sh studio python examples/benchmark_conditions.py reports/load19.json \
+uv run robolab conditions reports/load19.json \
   --tasks humanoid --start 24101 --count 32 --humanoid-policies tqc-load tqc-identify \
   --cases rear-100 heavy front-100 rear-150 ballast-150 front-150
-sh stack/launch.sh studio python examples/benchmark_conditions.py reports/early19.json \
+uv run robolab conditions reports/early19.json \
   --tasks humanoid --start 24201 --count 64 --humanoid-policies tqc-track \
   --cases push-left push-right --push-window 40 40
-sh stack/launch.sh studio python examples/benchmark_conditions.py reports/late19.json \
+uv run robolab conditions reports/late19.json \
   --tasks humanoid --start 24201 --count 64 --humanoid-policies tqc-track \
   --cases push-left push-right --push-window 80 80
 ```
 
 ### Reproduce a body experiment
 
-Use the parent workspace with the integration environment installed.
-The first three commands work without trained actors. The last command
-requires both verified local policies. Pick a fresh output file each time.
+Start in the parent workspace with the integration environment installed.
+The body check and Ant benchmarks work without trained actors. The final
+Humanoid benchmark requires both verified local policies. Choose fresh
+output files.
 
 ```sh
-uv run python robotics-lab/examples/check_bodies.py
+cd robotics-lab
+uv run robolab check bodies
+cd ..
 uv run python robotics-lab/examples/benchmark_bodies.py reports/gaits.json --effort 0.1 0.3 0.6
 uv run python robotics-lab/examples/benchmark_bodies.py reports/heading.json \
   --tasks ant --start 801 --count 40 --effort 0.1 0.3 0.6

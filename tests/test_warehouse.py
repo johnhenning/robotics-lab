@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from robotics_lab import warehouse
+from robotics_lab import stack, warehouse
 
 
 @pytest.mark.parametrize(
@@ -47,7 +47,7 @@ def test_simulate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     def launch(cmd: list[Any], **kwargs: object) -> subprocess.CompletedProcess:
         assert kwargs["cwd"] == warehouse._ROOT
-        output = cmd[2]
+        output = Path(cmd[cmd.index("--modes") - 1])
         output.mkdir()
         (output / "traffic-7.json").write_text(json.dumps(log))
         return subprocess.CompletedProcess(cmd, 0)
@@ -72,8 +72,11 @@ def test_simulate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             == log
         )
     cmd = run.call_args.args[0]
-    assert not cmd[2].exists()
-    assert cmd[3:] == [
+    assert cmd[:3] == ["uv", "run", "--project"]
+    i = cmd.index("--modes")
+    assert not Path(cmd[i - 1]).exists()
+    assert cmd[i - 2] == str(warehouse._ROOT / "examples" / "navigation.py")
+    assert cmd[i:] == [
         "--modes",
         "traffic",
         "--seeds",
@@ -98,7 +101,7 @@ def test_simulate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_launcher_failure() -> None:
     with (
-        patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 1)),
+        patch.object(subprocess, "run", side_effect=subprocess.CalledProcessError(1, ["uv"])),
         pytest.raises(RuntimeError, match="exit status 1"),
     ):
         warehouse.simulate({})
@@ -141,11 +144,11 @@ def test_private_toolchain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     cargo.parent.mkdir(parents=True)
     cargo.touch(mode=0o700)
     with patch.object(
-        warehouse.shutil,
+        stack.shutil,
         "which",
         side_effect=lambda name, path=None: str(cargo) if path == str(cargo.parent) else None,
     ):
-        env = warehouse._environment()
+        env = stack.environment(warehouse._ROOT)
     assert env["PATH"] == f"{cargo.parent}{os.pathsep}/missing"
     assert env["CARGO_HOME"] == str(tmp_path / "configured")
     assert env["RUSTUP_HOME"] == str(toolchain / "rustup")

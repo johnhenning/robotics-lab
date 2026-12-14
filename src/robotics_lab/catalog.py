@@ -59,7 +59,7 @@ def _project(package: str) -> Path | None:
     if package not in PACKAGES:
         raise ValueError("Unknown package")
     root = Path(__file__).resolve().parents[2]
-    if not (root / "pyproject.toml").is_file() or not (root / "run-navigation.sh").is_file():
+    if not (root / "pyproject.toml").is_file() or not (root / "stack/uv.lock").is_file():
         return None
     repo = root.parent / ("slam-lab" if package == "slam-baselines" else package)
     if package == "slam-baselines" and os.environ.get("ROBOLAB_SLAM_ROOT"):

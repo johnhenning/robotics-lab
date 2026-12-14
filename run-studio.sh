@@ -1,4 +1,5 @@
 #!/bin/sh
+# Compatibility entry point for existing checkouts.
 set -eu
 cd "$(dirname "$0")"
-exec sh stack/launch.sh studio python examples/studio.py "$@"
+exec uv run --locked robolab studio "$@"

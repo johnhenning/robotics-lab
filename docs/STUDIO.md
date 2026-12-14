@@ -1,5 +1,10 @@
 # Interactive experiments
 
+Run the CLI examples from `robotics-lab`. Use `uv run robolab studio --legacy-only`
+to start the public Studio locally, or `uv run robolab studio` with the
+[private supervisor](../handbook/builds.md#run-a-supervised-simulation).
+Open [Simulation](http://127.0.0.1:8788/simulation).
+
 Select **Live → Run on**, choose a machine and environment, and press **Load**.
 The banner shows the machine that actually owns the current simulation.
 The Mac hosts the page, controls the pacing, and stores any snapshots. With
@@ -11,6 +16,9 @@ time only. Each live episode is shared by everyone with control access.
 
 ## Environments
 
+* For a [driving experiment](../handbook/studio.md#drive-through-traffic),
+  choose Random roads, seed 41, Normal, Busy and Fusion. The vehicle uses
+  simulated sensors. Toggle Truth to compare with the simulator's reference.
 * Warehouse is the custom range-sensor task. Select scenario, goal lane, speed
   limit in m/s and seed, then Apply. The baseline uses the center goal and
   1.05 m/s cap. Alternate settings can cause contact or timeout.
@@ -33,7 +41,7 @@ Install the same sibling projects, native transport wheel, Gymnasium and MuJoCo
 into a Python 3.14 environment at `~/.robotics-lab/studio/.venv` on a trusted
 SSH host. Copy `worker.py`, `navigation.py`, `policies.py` and `worker.sh` from examples next
 to it. Install robotics-sim with `robotics_sim.geometry` before updating the worker. Test the login and verify its SSH host key before running
-`sh run-studio.sh --testbench my-ssh-alias`. Without the flag only local
+`uv run robolab studio --testbench my-ssh-alias`. Without the flag only local
 execution appears. The worker uses stdin and stdout. It has no web listener.
 Keep all datasets, credentials, and generated artifacts outside Git.
 
@@ -47,7 +55,7 @@ uv run --locked --with numpy==2.5.5 --with pillow --with imageio-ffmpeg==0.6.0 \
  python examples/previews.py reports/previews \
  --tum ../slam-lab/data/tum/rgbd_dataset_freiburg1_{desk,xyz} \
  --euroc data/euroc/V1_01_easy.zip --sequence v1-01-easy
-sh run-studio.sh --previews reports/previews
+uv run robolab studio --previews reports/previews
 ```
 
 The Datasets player shows paired, downsampled 10 Hz previews for inspection.
@@ -62,11 +70,8 @@ The tested EuRoC archive matches the checksum in slam-lab docs/EUROC.md.
 
 ## Research console
 
-Use the current sibling packages including robotics-viz, robotics-belief,
-perception-lab, prediction-lab, motion-planning-lab, control-lab and robotics-sim.
-Run the standalone regression with the same overlay as run-studio.sh, replacing
-examples/studio.py with examples/check_studio.py. No network or hardware is
-required once installed. The regression simulates five controller choices,
+Use `uv run robolab check studio` with the supervisor installed.
+The regression runs locally, simulates five controller choices,
 checks recording round trips and tests dropout, edits and articulated bodies.
 
 Warehouse experiments on the Mac support per-ray dropout, range noise,
@@ -89,7 +94,8 @@ Snapshot IDs identify saved prefixes. A run ID ties frames together across
 pages. Warehouse ticks are 30 Hz, stamp_ns uses simulation time, XY is in
 metres, covariance in square metres and action and applied in m/s. The stages
 field is in milliseconds. Per-frame wall timings are not deterministic.
-For fixed-release scheduling tests use run-navigation.sh with robotics-runtime.
+For fixed-release scheduling tests use `uv run robolab navigation` with
+`--paced`, as in the [headless trials](#headless-interaction-trials).
 
 The active reason explains the final decision, including a yield or brake.
 The JSON advisory preserves the original two-input reasoning rule and task
@@ -104,7 +110,7 @@ use the following commands.
 
 ```sh
 uv run --locked --with numpy==2.5.5 python examples/fetch_policies.py data
-sh run-studio.sh
+uv run robolab studio
 ```
 
 Choose **Live → Humanoid-v5 → Policy**, select a target, then press **Load**
@@ -167,14 +173,14 @@ difference. Keep the .cloud directory alongside its matching JSON and MP4.
 
 ## Headless interaction trials
 
-Run the original local controller and compare the opt-in experimental
-interaction rule on the same simulation seed using the current sibling
-packages. The runtime extension must be rebuilt for the spin option.
+Run the original local controller and compare the experimental
+interaction rule on the same simulation seeds. These commands use
+the supervisor. Add `--safety legacy` for the public baseline.
 
 ```sh
-sh run-navigation.sh reports/local --modes crossing --seeds 503 812 816 --obstacle seeded
-sh run-navigation.sh reports/interactive --modes crossing --seeds 503 812 816 --obstacle seeded --guidance interactive
-sh run-navigation.sh reports/wait --modes crossing --seeds 41 --paced --spin-ns 500000
+uv run robolab navigation reports/local --modes crossing --seeds 503 812 816 --obstacle seeded
+uv run robolab navigation reports/interactive --modes crossing --seeds 503 812 816 --obstacle seeded --guidance interactive
+uv run robolab navigation reports/wait --modes crossing --seeds 41 --paced --spin-ns 500000
 ```
 
 When the local planner requests yield, interactive guidance predicts the
