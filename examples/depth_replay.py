@@ -10,7 +10,8 @@ import numpy as np
 from perception_lab.rgbd import Intrinsics, backproject
 from PIL import Image
 
-from robotics_lab._preview import FPS, nearest, stream, timeline
+from robotics_lab._preview import stream
+from robotics_lab.timing import FPS, nearest, preview_timeline
 
 # TUM Freiburg 1 RGB pinhole approximation, no lens distortion correction.
 CALIBRATION = Intrinsics(517.3, 516.5, 318.6, 255.3)
@@ -23,7 +24,7 @@ def build(source: Path, previews: Path, output: Path) -> None:
     meta = json.loads((previews / (key + ".json")).read_bytes())
     rt, rgb = stream(source, "rgb")
     dt, depth = stream(source, "depth")
-    samples = timeline(rt, dt)
+    samples = preview_timeline(rt, dt)
     if meta["key"] != key or meta["count"] != samples.count or meta["fps"] != FPS:
         raise ValueError("Video preview does not match the source timeline")
     output.mkdir(mode=0o700, parents=True, exist_ok=True)

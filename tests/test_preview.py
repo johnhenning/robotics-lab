@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from robotics_lab._preview import nearest, stream, timeline
+from robotics_lab._preview import stream
+from robotics_lab.timing import nearest, preview_timeline
 
 
 def test_nearest_clamps_and_prefers_earlier_ties() -> None:
@@ -16,15 +17,15 @@ def test_nearest_clamps_and_prefers_earlier_ties() -> None:
 
 
 def test_preview_grid_uses_only_common_time() -> None:
-    samples = timeline([0, 1.25], [1, 2])
+    samples = preview_timeline([0, 1.25], [1, 2])
     assert samples.count == 3
     assert list(samples) == [1.0, 1.1, 1.2]
-    assert list(timeline([0, 1], [1, 2])) == [1.0]
-    assert list(timeline([0, 0.2])) == [0.0, 0.1, 0.2]
+    assert list(preview_timeline([0, 1], [1, 2])) == [1.0]
+    assert list(preview_timeline([0, 0.2])) == [0.0, 0.1, 0.2]
     with pytest.raises(ValueError, match="overlap"):
-        timeline([0, 1], [2, 3])
+        preview_timeline([0, 1], [2, 3])
     with pytest.raises(ValueError, match="Missing"):
-        timeline([])
+        preview_timeline([])
 
 
 def test_tum_index(tmp_path: Path) -> None:

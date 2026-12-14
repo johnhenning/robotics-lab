@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from math import dist, isfinite, log, sqrt
 from typing import Any
 
-from . import timeline
+from .timing import timeline
 
 
 def assess(frames: Sequence[dict[str, Any]]) -> dict[str, float]:
