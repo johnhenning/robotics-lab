@@ -153,3 +153,23 @@ including the last frame. The separate next-release metric follows actual
 camera intervals and excludes the final sample.
 
 See [the cross-repository validation ledger](docs/VALIDATION.md) for timing, accuracy, evidence and limitations.
+
+## Action-driven simulation
+
+Run `sh run-navigation.sh reports/run-01 --seeds 7 41 --paced` with the sibling
+projects and Rust installed. Omit `--paced` for deterministic offline physics.
+Select `--modes original changed traffic crossing` for the four combinations
+of a displaced pallet and crossing agent. Each trial starts with noisy local
+rays and odometry. No simulated world pose or object identity enters the policy.
+A fixed-heading cart registers to rectangular prior walls, tracks interior hits,
+predicts motion and issues velocity requests to MuJoCo. Its local heuristic
+can misclassify partially observed objects. The visualized map change is a
+visible cluster estimate. This is a custom fixture, not a standard navigation score.
+
+The 30 Hz C++ lane includes sensing, Rust transport, estimation, tracking,
+decisions, simulated actuation and reference scoring. File writes are excluded.
+Simulation advances one tick per callback, even if late. After termination the
+lane idles until the 18-second horizon. The log only includes active ticks.
+Contacts are latched and the goal tolerance is 13 cm in the estimated frame.
+Report true terminal error and clearance alongside completion. Keep the
+original scripted runs for comparison.
