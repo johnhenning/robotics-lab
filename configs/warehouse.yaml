@@ -1,0 +1,7 @@
+scenario: warehouse
+controller: mpc
+guidance: interactive
+seed: 41
+noise: 0.006
+dropout: 0.0
+delay: 0

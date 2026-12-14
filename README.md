@@ -253,3 +253,16 @@ See the [validation ledger](docs/VALIDATION.md) for the paced trials.
 The optional [private gateway](examples/gateway/README.md) mounts this studio alongside other trusted apps on one HTTPS origin.
 
 See [interactive experiments](docs/STUDIO.md) for execution targets, actuator controls, and paired sensor previews.
+
+## Unified CLI
+
+Run from this trusted checkout with the current sibling repositories. Discovery checks installed providers first, then invokes the adjacent packages with uv. A missing provider is listed as unavailable. Use `ROBOLAB_SLAM_ROOT` to point to an alternate checkout. `robolab` and `robotics-lab` are aliases.
+
+```sh
+uv run robolab methods
+uv run robolab run --config configs/controllers.yaml
+uv run robolab simulate --scenario warehouse
+uv run robolab run --config configs/warehouse.yaml
+```
+
+The warehouse commands require an editable checkout with the simulation dependencies, Cargo and a C++20 compiler. They run the existing closed-loop launcher. The CLI records results in `reports/experiments`. See the [method guide](handbook/methods.md) for exact frame replay, comparison and extension instructions.

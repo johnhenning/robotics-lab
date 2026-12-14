@@ -7,7 +7,7 @@ const packages = fs.readdirSync(path.join(__dirname, '../handbook/api'))
 
 module.exports = {handbook: [
   'index',
-  group('User guides', ['quickstart', 'studio', 'replay']),
+  group('User guides', ['quickstart', 'methods', 'studio', 'replay']),
   group('Develop the stack', ['architecture','planner','simulation','estimation','runtime','experiments']),
   'http',
   {type:'category', label:'Python API', link:{type:'doc',id:'api/index'}, items:packages},

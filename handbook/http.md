@@ -1,6 +1,6 @@
 # Studio HTTP API
 
-Studio v5 serves one shared simulation per process. Each browser handles
+Studio serves one shared simulation per process. Each browser handles
 replay independently. Reading state leaves the simulation unchanged.
 A control request changes the shared session or writes a recording.
 
@@ -130,3 +130,13 @@ edit or save. A repeated command can advance twice or save another copy.
 | 404 | Unknown GET path, missing recording, preview key or cloud frame. Refresh the relevant catalog. |
 | 416 | Invalid or unsatisfiable video range. Request one valid byte range. |
 | 503 | Worker or I/O failure. Check worker availability, recording storage and the state error flag before recovery. |
+
+## Compare installed methods
+
+`GET /api/methods` returns a `packages` object keyed by command name. Each entry lists method names, descriptions and revisions. `POST /api/methods` uses the same owner, origin and request headers as simulation control. Supply exactly three fields.
+
+```json
+{"package":"control-lab","methods":["pid","lqr","mpc"],"seed":41}
+```
+
+Choose one to eight distinct registered methods and an integer seed from 0 through 999999. A successful response contains the shared `robolab.trial.v1` report with an experiment ID. The server runs local defaults, accepts one comparison at a time and leaves the current Studio episode alone. A busy server returns HTTP 503. Export results from the [Benchmarks panel](methods.md) to keep them.
