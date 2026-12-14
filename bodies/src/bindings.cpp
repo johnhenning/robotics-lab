@@ -3,6 +3,7 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 #include <robolab/body.hpp>
+#include <robolab/driving.hpp>
 
 namespace py = pybind11;
 using namespace pybind11::literals;
@@ -110,6 +111,10 @@ struct ArticulatedRunner {
 } // namespace
 
 PYBIND11_MODULE(robolab_bodies, m) {
+    py::class_<robolab::Driving>(m, "Driving", py::module_local())
+        .def(py::init<const std::string &, int, const std::string &, const std::string &>(),
+             "mode"_a, "seed"_a, "profile"_a, "traffic"_a)
+        .def("step", &robolab::Driving::step);
     py::class_<ArticulatedRunner>(m, "Body", py::module_local())
         .def(py::init<const std::string &, py::object, py::object, Array, const std::string &,
                       double, py::dict, py::dict, double, int, py::tuple>(),

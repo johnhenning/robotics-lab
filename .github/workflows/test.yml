@@ -41,6 +41,7 @@ jobs:
       - run: sh run-navigation.sh reports/public --safety legacy --modes crossing --seeds 41
       - run: sh stack/launch.sh studio python stack/check_install.py
       - run: sh stack/launch.sh studio python examples/check_bodies.py
+      - run: sh stack/launch.sh studio python examples/check_driving.py
       - run: uv pip check --python stack/.venv/bin/python
   handbook:
     runs-on: ubuntu-latest
