@@ -41,7 +41,13 @@ def main() -> None:
         # A negotiated local session must also gate manual input and stale commands.
         session.episode.close()
         session = Session(
-            Episode, library, {"Mac mini": local}, policies=available(), supervision=True
+            Episode,
+            library,
+            {"Mac mini": local},
+            policies=available(),
+            supervision=True,
+            body_controls=True,
+            heading_control=True,
         )
         for delay, reason in ((3, "accepted"), (4, "invalid-age")):
             run = Episode("original", 41, delay=delay)
@@ -83,7 +89,7 @@ def main() -> None:
             assert f["steps"] == 2 and f["decision"] == policy and f["actor_sha256"]
             # Regression check for normalization, actuator scaling, and both substeps.
             assert math.isclose(f["episode_return"], f["reward"])
-            if policy == "tqc":
+            if policy in ("tqc", "tqc-ramp"):
                 while not session.frames[-1]["done"]:
                     session.advance()
                 f = session.frames[-1]
