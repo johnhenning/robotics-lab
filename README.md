@@ -173,3 +173,35 @@ lane idles until the 18-second horizon. The log only includes active ticks.
 Contacts are latched and the goal tolerance is 13 cm in the estimated frame.
 Report true terminal error and clearance alongside completion. Keep the
 original scripted runs for comparison.
+
+## Live simulation and recording replay
+
+With the same sibling projects as navigation plus robotics-viz, run
+`sh run-studio.sh` and open `http://127.0.0.1:8788/`. The default uses
+the Rust toolchain. If you already built the transport for this platform,
+set `ROBOTICS_TRANSPORT` to its wheel path. The uv overlay keeps the project's
+standalone dependency set unchanged.
+
+Start, pause or step the cart. Choose one of the four scenarios and a seed,
+then Apply to reset. All live clients share one episode. Speed changes wall
+pacing, leaving physics timesteps unchanged. Save run captures a snapshot
+in `reports/studio`. Replay runs locally in the browser with an independent
+clock, source filter, speed control, timeline and JSON download. To add a
+trusted batch of full navigation logs once, use the following command.
+
+```sh
+sh run-studio.sh --source Testbench --ingest reports/run-01/*.json
+```
+
+Use a separate recordings directory for each deployment. The playback JSON
+contains frames and metadata. Preserve the original logs separately for full
+scheduler traces and machine manifests.
+
+For remote use, configure a trusted Tailscale Serve proxy and supply
+`--origin https://your-host.example/robolab` and the corresponding owner login
+via `ROBOTICS_STUDIO_OWNER`. Strip the path before forwarding to the loopback
+port. The proxy must supply Tailscale identity and preserve Host. Use a
+single-user machine and trusted apps on the shared origin. This service is
+for simulation only. It contains no physical robot controls.
+
+See the [validation ledger](docs/VALIDATION.md) for the paced trials.
