@@ -38,7 +38,7 @@ simulation, perception and prediction. For an experiment using the same
 dependencies as Studio, run a tracked script with the Studio group.
 
 ```sh
-uv run --project stack --group studio python examples/benchmark_conditions.py reports/ant.json
+sh stack/launch.sh studio python examples/benchmark_conditions.py reports/ant.json
 ```
 
 Each group shares the stack environment by default. Use a separate
