@@ -2,7 +2,7 @@
 
 Compose navigation scenarios and assess experiments.
 
-[All packages](index.md) · [Source at `b90173b049`](https://github.com/johnhenning/robotics-lab/tree/b90173b04966a1cb33d0a94428fb9820511574a4/src)
+[All packages](index.md) · [Source at `352893323f`](https://github.com/johnhenning/robotics-lab/tree/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src)
 
 ## `robotics_lab.artifacts`
 
@@ -14,7 +14,7 @@ Portable trial and navigation records with exact stored frame lookup.
 def summary(record: Record) -> Record: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/artifacts.py#L12)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/artifacts.py#L12)
 
 ### `save`
 
@@ -22,7 +22,7 @@ def summary(record: Record) -> Record: ...
 def save(record: Record, root: Path) -> Record: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/artifacts.py#L32)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/artifacts.py#L32)
 
 ### `read`
 
@@ -30,7 +30,7 @@ def save(record: Record, root: Path) -> Record: ...
 def read(value: str, root: Path) -> Record: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/artifacts.py#L44)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/artifacts.py#L44)
 
 ### `replay`
 
@@ -38,7 +38,7 @@ def read(value: str, root: Path) -> Record: ...
 def replay(record: Record, frame: int | None) -> Record: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/artifacts.py#L80)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/artifacts.py#L80)
 
 ### `compare`
 
@@ -46,7 +46,7 @@ def replay(record: Record, frame: int | None) -> Record: ...
 def compare(records: list[Record]) -> Record: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/artifacts.py#L90)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/artifacts.py#L90)
 
 ## `robotics_lab.assessment`
 
@@ -60,7 +60,7 @@ Pick one first-frame ID, never rematch it and keep the full denominator.
 def assess(frames: Sequence[dict[str, Any]]) -> dict[str, float]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/assessment.py#L10)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/assessment.py#L10)
 
 ## `robotics_lab.catalog`
 
@@ -74,7 +74,7 @@ Expose only installed built-ins. Never accept import names from a browser.
 def installed(only: str | None=None) -> dict[str, list[Method]]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/catalog.py#L32)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/catalog.py#L33)
 
 ### `describe`
 
@@ -84,7 +84,7 @@ Include unavailable packages explicitly in a partial checkout.
 def describe() -> Record: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/catalog.py#L89)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/catalog.py#L90)
 
 ### `trial`
 
@@ -98,7 +98,7 @@ def trial(
 ) -> Record: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/catalog.py#L108)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/catalog.py#L109)
 
 ## `robotics_lab.cli`
 
@@ -110,7 +110,7 @@ Local experiment commands. All simulations use the existing warehouse runner.
 def main(argv: Sequence[str] | None=None) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/cli.py#L75)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/cli.py#L75)
 
 ## `robotics_lab.gateway`
 
@@ -122,7 +122,7 @@ Build a private landing page and loopback Caddy routes from one file per app.
 def build(root: Path) -> tuple[str, str]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/gateway.py#L13)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/gateway.py#L13)
 
 ### `apply`
 
@@ -130,7 +130,7 @@ def build(root: Path) -> tuple[str, str]: ...
 def apply(root: Path, initial: bool) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/gateway.py#L114)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/gateway.py#L114)
 
 ## `robotics_lab.navigation`
 
@@ -147,7 +147,7 @@ class Object:
     moving: bool
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/navigation.py#L8)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/navigation.py#L8)
 
 ### `Route`
 
@@ -159,7 +159,7 @@ class Route:
     hazard: int | None = None
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/navigation.py#L16)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/navigation.py#L16)
 
 ### `Planner`
 
@@ -177,7 +177,7 @@ class Planner:
     ) -> Route: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/navigation.py#L22)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/navigation.py#L22)
 
 ### `limit`
 
@@ -185,7 +185,7 @@ class Planner:
 def limit(vx: float, vy: float, maximum: float=1.05) -> tuple[float, float]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/navigation.py#L87)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/navigation.py#L87)
 
 ## `robotics_lab.timing`
 
@@ -199,7 +199,7 @@ Check elapsed sensor times and count frames.
 def timeline(times: Iterable[float]) -> int: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/timing.py#L11)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/timing.py#L11)
 
 ### `nearest`
 
@@ -209,7 +209,7 @@ Clamp to the bounds of a sorted track and choose the earlier sample on a tie.
 def nearest(times: Sequence[float], t: float) -> int: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/timing.py#L25)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/timing.py#L25)
 
 ### `Timeline`
 
@@ -221,7 +221,7 @@ class Timeline:
     def __iter__(self) -> Iterator[float]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/timing.py#L36)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/timing.py#L36)
 
 ### `preview_timeline`
 
@@ -231,7 +231,7 @@ Sample the common interval from its start, including the last complete step.
 def preview_timeline(*tracks: Sequence[float]) -> Timeline: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/timing.py#L45)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/timing.py#L45)
 
 ## `robotics_lab.warehouse`
 
@@ -245,4 +245,4 @@ Return one complete navigation.trial log. Requires the sibling repositories.
 def simulate(options: dict[str, Any]) -> dict[str, Any]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/b90173b04966a1cb33d0a94428fb9820511574a4/src/robotics_lab/warehouse.py#L78)
+[View source](https://github.com/johnhenning/robotics-lab/blob/352893323f4d9970c52694bde0d4a67ee9ee2ceb/src/robotics_lab/warehouse.py#L78)
