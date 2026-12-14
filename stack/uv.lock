@@ -319,7 +319,7 @@ wheels = [
 [[package]]
 name = "reasoning-lab"
 version = "0.1.0"
-source = { git = "https://github.com/johnhenning/reasoning-lab.git?branch=main#3a2bee375d91599c16be0a33fd3de2cf9f76f385" }
+source = { git = "https://github.com/johnhenning/reasoning-lab.git?branch=main#2eee839976dcc26db93e42b99d311bf1a5521c90" }
 dependencies = [
     { name = "robolab-methods" },
 ]
@@ -589,7 +589,7 @@ source = { git = "https://github.com/johnhenning/robotics-core.git?subdirectory=
 [[package]]
 name = "robotics-viz"
 version = "0.1.0"
-source = { git = "https://github.com/johnhenning/robotics-viz.git?branch=main#9350d916d7b0f020aeb19f5101bd17b1ae35ce9a" }
+source = { git = "https://github.com/johnhenning/robotics-viz.git?branch=main#cb8962ffea803e61a670345436e08dee167d010c" }
 dependencies = [
     { name = "numpy" },
     { name = "pyarrow" },

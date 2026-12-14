@@ -27,3 +27,5 @@ website/.cache/
 # Native binding build outputs
 *.so
 *.pyd
+
+*.npz

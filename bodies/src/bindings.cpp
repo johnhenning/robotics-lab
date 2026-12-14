@@ -10,6 +10,15 @@ using namespace pybind11::literals;
 using Array = py::array_t<double, py::array::c_style | py::array::forcecast>;
 
 namespace {
+double mission_number(py::handle value) {
+    if (!PyFloat_CheckExact(value.ptr()) && !PyLong_CheckExact(value.ptr()))
+        throw std::invalid_argument("Expected a numeric driving constraint");
+    const double number = PyFloat_AsDouble(value.ptr());
+    if (PyErr_Occurred())
+        throw py::error_already_set();
+    return number;
+}
+
 // Take a private snapshot of a trusted, locally initialized Gymnasium asset.
 // No raw addresses, caller-supplied model blobs or borrowed simulation state.
 struct ArticulatedRunner {
@@ -114,6 +123,14 @@ PYBIND11_MODULE(robolab_bodies, m) {
     py::class_<robolab::Driving>(m, "Driving", py::module_local())
         .def(py::init<const std::string &, int, const std::string &, const std::string &, const std::string &>(),
              "mode"_a, "seed"_a, "profile"_a, "traffic"_a, "sensing"_a = "fusion")
+        .def("constrain", [](robolab::Driving &driver, bool hold, py::object speed,
+                             py::object stop_x, bool keep_lane) {
+            std::optional<double> stop;
+            if (!stop_x.is_none())
+                stop = mission_number(stop_x);
+            driver.constrain(hold, mission_number(speed), stop, keep_lane);
+        }, py::kw_only(), "hold"_a.noconvert() = false, "speed"_a = 0.,
+            "stop_x"_a = py::none(), "keep_lane"_a.noconvert() = false)
         .def("step", &robolab::Driving::step);
     py::class_<ArticulatedRunner>(m, "Body", py::module_local())
         .def(py::init<const std::string &, py::object, py::object, Array, const std::string &,

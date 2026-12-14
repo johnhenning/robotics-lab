@@ -10,12 +10,18 @@ _ROOT = Path(__file__).resolve().parents[2]
 # Each worker owns its parser, including its --help output and validation.
 # Only these checked-in entry points may receive command-line arguments.
 WORKERS = {
+    "instruct": ("studio", "instruct", "Plan or run a simulated driving, cart or grasping task"),
+    "train-table": ("studio", "grasp_vla", "Train the compact tabletop policy from demonstrations"),
     "drive": ("studio", "benchmark_driving", "Benchmark self-driving scenarios and sensing modes"),
     "studio": ("studio", "studio", "Start local Studio or import recordings"),
     "conditions": ("studio", "benchmark_conditions", "Benchmark surfaces, payloads and pushes"),
     "navigation": ("navigation", "navigation", "Write navigation trials to a new directory"),
 }
 CHECKS = {
+    "missions": "examples/check_missions.py",
+    "grasp": "examples/check_grasp.py",
+    "table-vla": "examples/check_grasp_vla.py",
+    "vla-jobs": "examples/check_vla_jobs.py",
     "native": "native/check.py",
     "install": "stack/check_install.py",
     "driving": "examples/check_driving.py",

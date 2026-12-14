@@ -31,6 +31,25 @@ class Driving:
         self.config = {"mode": mode, "profile": options["profile"], "traffic": options["traffic"]}
         self.native = Native(mode, seed, options["profile"], options["traffic"], options["sensing"])
 
+    def constrain(
+        self,
+        *,
+        hold: bool = False,
+        speed: float = 0.0,
+        stop_x: float | None = None,
+        keep_lane: bool = False,
+    ) -> None:
+        """Replace restrictions on the next native plan. No arguments clears them.
+
+        Hold requests immediate braking. Speed caps the target in m/s (1–25, or
+        0 for no cap). The stop uses estimated vehicle centre x in world metres.
+        Braking is limited to 6 m/s². Late requests can overshoot and the vehicle
+        cannot reverse. Keeping the lane only inhibits starting a new pass.
+        """
+        if self.native is None:
+            raise RuntimeError("Driving episode ended")
+        self.native.constrain(hold=hold, speed=speed, stop_x=stop_x, keep_lane=keep_lane)
+
     def step(self) -> dict[str, Any]:
         begin = perf_counter_ns()
         if self.native is None:
