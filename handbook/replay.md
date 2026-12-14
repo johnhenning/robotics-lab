@@ -110,4 +110,4 @@ and sensor previews private.
 | No previews or 3D option appear | The server needs an installed preview library. A TUM point cloud also needs matching cloud files beside the video and metadata. |
 | A saved run cannot be opened | Confirm the recording still exists on this server. The library accepts up to 600 frames and 8,000,000 bytes per snapshot. |
 
-Return to [Studio](studio.md) or the [handbook home](index.md).
+Return to [Studio](studio.md) or the [handbook home](index.mdx).

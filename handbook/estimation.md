@@ -75,3 +75,23 @@ Run the offline contract tests before trying a new sensor stream.
 uv run --project slam-lab --locked --extra benchmark --isolated \
   pytest -q slam-lab/tests/test_sensors.py slam-lab/tests/test_map_reuse.py
 ```
+
+## Measure pose availability under depth loss
+
+Use a revision of `slam-lab` that includes [the depth outage benchmark](https://github.com/johnhenning/slam-lab/pull/78). Repeat the XYZ run with a fresh output path and the following flags.
+
+```sh
+uv run --project slam-lab --locked --extra benchmark --isolated \
+  python slam-lab/scripts/benchmark_rgbd.py \
+  --data slam-lab/data/tum/rgbd_dataset_freiburg1_xyz \
+  --output slam-lab/reports/xyz-outage --drop-depth 3 --period 30
+```
+
+The replay blanks depth in the first three associated pairs of every 30. It preserves the RGB images and original timestamps. In `coverage.json`, compare `paired_to_pose` with `rgb_to_pose` and `rgb_to_scored` to separate association losses from tracking and scoring gaps.
+
+| Sequence | Available poses after masking | Longest interval between poses | ATE on common scored timestamps, baseline → masked |
+|---|---:|---:|---:|
+| fr1 xyz | 711 / 792 pairs | 136.6 ms | 36.16 → 31.39 mm |
+| fr1 desk | 513 / 573 pairs | 200.0 ms | 55.90 → 59.98 mm |
+
+These local measurements use independent rigid alignment after intersecting timestamp pairs, with 709 shared matches on xyz and 513 on desk. The lower xyz error describes surviving poses only. Missing coverage can still interrupt downstream control. Check leading and trailing losses separately because the interval statistic excludes both ends.

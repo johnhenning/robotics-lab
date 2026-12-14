@@ -32,3 +32,20 @@ Use `"strip_prefix": false` if the upstream routes the prefix itself.
 
 The launch page, Caddyfile and admin socket are generated on the host.
 Keep deployed config, credentials, identity data and logs out of version control.
+
+## Serve the private handbook
+
+Use the existing owner-restricted Studio upstream with trusted Tailscale
+identity headers. Build Docusaurus as described in
+[the publish guide](../../handbook/contribute.md). Copy only the build
+output into a new versioned directory under the private gateway root.
+Point a directory symlink named `handbook` there. Use a temporary symlink
+and an atomic rename to change releases. The gateway enables
+`/robolab/docs/` when it finds `handbook/index.html` and the robolab app.
+Copy the updated generator to the gateway and run `python3 gateway.py`
+to enable the route on first publish. Every static request passes through
+Studio's owner check via a read of `/api/state`. No extra listener is used.
+Verify a request without identity to the loopback gateway returns 403,
+including for the search index. Check the authorized HTTPS site separately.
+Repoint the symlink to roll back the content. To disable the route, move
+the symlink aside and rerun the generator.

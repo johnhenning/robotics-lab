@@ -97,4 +97,4 @@ One displayed tick can include multiple environment steps.
 | Testbench is missing or stops responding | Only configured hosts appear. Reset to reconnect or load a local run. A requested trained policy must also be installed on the selected worker. |
 | Timing looks worse at 2× | The cart budget drops from about 33.3 ms to 16.7 ms. Compare **Response** and **Budget** in Runtime. Response includes dispatch and worker communication. Tick compute excludes delivery and drawing. Manual steps have no deadline. |
 
-Continue to [recordings and sensor replay](replay.md) or the [handbook home](index.md).
+Continue to [recordings and sensor replay](replay.md) or the [handbook home](index.mdx).

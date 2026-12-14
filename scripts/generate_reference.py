@@ -32,6 +32,7 @@ SLAM = {
     "sensors",
     "sensor_experiment",
     "rgbd",
+    "rgbd_gaps",
     "evaluation",
     "map_reuse",
     "inertial",

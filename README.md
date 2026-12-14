@@ -2,6 +2,14 @@
 
 Scenario orchestration and end-to-end robotics integration.
 
+## RoboLab handbook
+
+[Run a headless experiment](handbook/quickstart.md) · [Source map](handbook/architecture.md)
+· [API reference](handbook/api/index.md) · [Build the Docusaurus site](handbook/contribute.md)
+
+On the private Mac mini gateway open `/robolab/docs/`. The handbook is
+versioned here alongside the integration examples.
+
 ## Initial scope
 
 Validate deterministic sensor timestamps and run a changed-corridor check using adjacent repositories. Integration uses scripted sensor poses. SLAM evaluation remains separate.

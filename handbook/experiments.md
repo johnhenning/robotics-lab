@@ -86,3 +86,16 @@ The fixed 30 Hz SLAM comparison separately requires an online pose strictly befo
 - Keep the dataset key, archive digest, selected timestamps, sensor units, coordinate frame, random seeds and per-run settings. Keep reference poses out of estimator and controller inputs.
 - Use fresh paths under ignored `reports/` directories. Store large archives and caches under ignored `data/` directories. Exclude credentials, model weights and raw recordings from Git.
 - Compare untimed frame fields between repeated runs. Report timing variation separately. Distinguish local tests, integration trials, benchmark measurements and independent reproduction.
+
+## Diagnose a missed deadline
+
+Run a paced trial, then print its three smallest deadline margins. This requires a full headless navigation log. Studio recordings omit the native event stream.
+
+```sh
+sh robotics-lab/run-navigation.sh reports/deadlines --paced \
+  --modes crossing --seeds 503 --obstacle seeded --guidance interactive
+uv run --project robotics-bench --locked python -m robotics_bench.trace_tail \
+  --top 3 robotics-lab/reports/deadlines/crossing-503.json
+```
+
+Start with `slack_ms`. A nonpositive value means the callback finished at or beyond its deadline. Response time equals dispatch delay plus callback duration. The named stages partition part of that callback. The remainder appears under `unaccounted_ms`. A long interval can include preemption. Use the reported largest component as a profiling lead, then repeat the run before inferring a cause. Omit `--top` to list every miss and callback overrun.
