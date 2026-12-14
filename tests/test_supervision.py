@@ -52,7 +52,7 @@ def test_legacy_keeps_original_delay_and_manual_behavior() -> None:
     assert gate.apply(1, STOP, [], veto=True)["velocity"] == FORWARD
 
 
-@pytest.mark.parametrize("reasoning", ["agent", "apple"])
+@pytest.mark.parametrize("reasoning", ["agent", "apple", "model"])
 def test_supervision_required(reasoning: str) -> None:
     with pytest.raises(ValueError):
         validate_workflow("legacy", reasoning)
@@ -62,3 +62,12 @@ def test_supervision_required(reasoning: str) -> None:
 def test_offline_only() -> None:
     with pytest.raises(ValueError):
         validate_workflow("supervised", "apple", True)
+
+
+def test_model_is_python_only() -> None:
+    from robotics_lab.warehouse import simulate
+
+    with pytest.raises(ValueError, match="offline"):
+        validate_workflow("supervised", "model", True)
+    with pytest.raises(ValueError, match="reasoning"):
+        simulate({"reasoning": "model"})

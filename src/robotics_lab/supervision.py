@@ -11,12 +11,17 @@ _ZERO = (0.0, 0.0)
 
 
 def validate_workflow(safety: str, reasoning: str, paced: bool = False) -> None:
-    if safety not in ("legacy", "supervised") or reasoning not in ("baseline", "agent", "apple"):
+    if safety not in ("legacy", "supervised") or reasoning not in (
+        "baseline",
+        "agent",
+        "apple",
+        "model",
+    ):
         raise ValueError("Unknown warehouse workflow")
     if reasoning != "baseline" and safety != "supervised":
         raise ValueError("Agent decisions require supervised safety")
-    if reasoning == "apple" and paced:
-        raise ValueError("On-device language model calls require offline execution")
+    if reasoning in ("apple", "model") and paced:
+        raise ValueError("Language model calls require offline execution")
 
 
 class CommandGate:
