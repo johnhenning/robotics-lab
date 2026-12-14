@@ -66,6 +66,7 @@ class Body:
         frame = dict(
             tick=self.tick,
             t=float(data.time),
+            stamp_ns=round(data.time * 1e9),
             dt=float(env.dt * self.stride),
             done=end,
             segments=pts.round(5).tolist(),
@@ -92,8 +93,7 @@ def local(mode: str, seed: int, options: Record) -> Body | Episode:
         seed,
         **{k: options[k] for k in ("noise", "dropout", "delay", "obstacle") if k in options},
     )
-    if options.get("controller") == "gentle":
-        run.agent.gain = 1.2
+    run.agent.controller = options.get("controller", "baseline")
     run.agent.goal = (run.agent.goal[0], options["goal"])
     run.agent.speed_cap = options["cap"]
     return run
