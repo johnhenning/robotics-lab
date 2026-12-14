@@ -1,10 +1,12 @@
 """Offline integration regression using the Studio environment and sibling packages."""
 
 import json
+import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from navigation import Episode
+from policies import available
 from robotics_viz.studio import DEFAULTS, Library, Session, encode
 from worker import local
 
@@ -12,7 +14,7 @@ from worker import local
 def main() -> None:
     with TemporaryDirectory() as folder:
         library = Library(Path(folder))
-        session = Session(Episode, library, {"Mac mini": local})
+        session = Session(Episode, library, {"Mac mini": local}, policies=available())
         for policy in ("baseline", "gentle", "pid", "lqr", "mpc"):
             session.reset("crossing", 41, options={**DEFAULTS, "controller": policy})
             while not session.frames[-1]["done"]:
@@ -40,6 +42,18 @@ def main() -> None:
             session.reset(body, 41, options=DEFAULTS)
             session.advance()
             assert session.frames[-1]["segments"] and session.frames[-1]["steps"] > 0
+        for policy in available():
+            session.reset("humanoid", 42, options={**DEFAULTS, "policy": policy})
+            session.advance()
+            f = session.frames[-1]
+            assert f["steps"] == 2 and f["decision"] == policy and f["actor_sha256"]
+            # Regression check for normalization, actuator scaling, and both substeps.
+            assert math.isclose(f["episode_return"], f["reward"])
+            if policy == "tqc":
+                while not session.frames[-1]["done"]:
+                    session.advance()
+                f = session.frames[-1]
+                assert f["steps"] == 1000 and f["forward_m"] > 40
         assert session.episode
         session.episode.close()
 
