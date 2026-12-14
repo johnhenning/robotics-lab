@@ -7,6 +7,31 @@ recorded dataset is required. Use Python 3.14 and uv from the root of the
 corresponding repository. The first run may install locked dependencies.
 The [native scheduler](runtime.md) also requires a C++20 compiler.
 
+## Run from RoboLab
+
+From a trusted, editable `robotics-lab` checkout with the [sibling projects](quickstart.md), run these commands. The first command queries installed providers and then adjacent repositories using their own locked uv environments. It reports missing packages. Use `ROBOLAB_SLAM_ROOT` for a separate SLAM checkout. Use only source trees you trust. The first warehouse run builds the Rust transport and C++ scheduler.
+
+```sh
+uv run robolab methods
+uv run robolab run --config configs/controllers.yaml
+uv run robolab benchmark --package prediction-lab --methods linear quadratic adaptive
+uv run robolab simulate --scenario warehouse --seed 41
+uv run robolab run --config configs/warehouse.yaml
+```
+
+The last two commands run the closed-loop MuJoCo warehouse. The first uses local guidance and proportional feedback. The second uses interactive guidance and MPC. Both settings change, so this comparison measures the combined effect. To isolate controller choice, keep guidance fixed and vary only `--controller`. Other options include `--noise`, `--dropout`, `--delay` and `--paced`. Run `uv run robolab simulate --help` for choices. The other subsystem workloads run independently on their own fixtures. A planner or estimator benchmark does not replace the live controller.
+
+Each invocation that runs an experiment prints its ID and saves a new JSON file under `reports/experiments`. Change that directory with `--store DIR` before the subcommand. Set `FIRST` and `SECOND` to the two warehouse IDs, or paths to the saved JSON files.
+
+```sh
+uv run robolab replay --experiment "$FIRST" --frame 100
+uv run robolab compare "$FIRST" "$SECOND"
+```
+
+Replay reads recorded values. Omit `--frame` to emit the entire log. You can also inspect a navigation log, an exported Studio recording or a standalone benchmark report by path. Frame lookup requires an episode. Comparison shows matching seeds and settings alongside per-run summaries. Unknown settings in older logs are reported as null. Save the `run_config` object from a new warehouse summary as a JSON file to repeat the simulation.
+
+The [controller config](https://github.com/johnhenning/robotics-lab/blob/main/configs/controllers.yaml) selects the package, methods, seed and options. Use a single `method` or a list of `methods`. The [warehouse config](https://github.com/johnhenning/robotics-lab/blob/main/configs/warehouse.yaml) uses the simulation settings directly. Both commands accept YAML or JSON. Standalone subsystem commands accept JSON options only.
+
 ## Run a paired trial
 
 From `control-lab`, list the methods, try one controller and compare all three.

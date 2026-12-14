@@ -54,6 +54,7 @@ def _arguments(options: dict[str, Any]) -> list[str]:
 
 def _environment() -> dict[str, str]:
     env = os.environ.copy()
+    env.pop("UV_PROJECT_ENVIRONMENT", None)
     if shutil.which("cargo"):
         return env
     toolchain = _ROOT.parent / "robotics-core" / ".toolchain"

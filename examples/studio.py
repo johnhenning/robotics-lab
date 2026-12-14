@@ -8,8 +8,11 @@ from pathlib import Path
 
 from navigation import Episode
 from policies import available
+from robotics_viz.experiments import Experiments
 from robotics_viz.studio import Library, Target, serve
 from worker import Remote, local
+
+from robotics_lab.catalog import installed
 
 
 def main() -> None:
@@ -48,6 +51,7 @@ def main() -> None:
         targets=targets,
         policies=available(),
         previews=args.previews,
+        experiments=Experiments(installed()),
     )
 
 
