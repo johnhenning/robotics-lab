@@ -47,12 +47,14 @@ matrix. These commands use the Studio dependency group and leave the live
 session unchanged.
 
 ```sh
-uv run --project stack --group studio python examples/check_driving.py
-uv run --project stack --group studio python examples/benchmark_driving.py \
+sh stack/launch.sh studio python examples/check_driving.py
+sh stack/launch.sh studio python examples/benchmark_driving.py \
   --modes city highway merge crosswalk braking --seeds 41 42 43 44 \
   --profiles normal cautious --traffic standard busy --output reports/driving.json
 ```
 
+The launcher calls `uv run` with the locked Studio dependencies. From the
+full workspace root you can also use `uv run python robotics-lab/examples/check_driving.py`.
 The second command runs 80 episodes. Compare completion, time, smallest
 sampled gap, peak braking and ticks spent in each decision. Its unpaced
 timings include converting the native snapshot to a Python object. Browser
