@@ -1,0 +1,5 @@
+{
+  "title": "Robotics Lab",
+  "description": "Control a live simulation, inspect telemetry and replay recorded runs.",
+  "port": 8788
+}

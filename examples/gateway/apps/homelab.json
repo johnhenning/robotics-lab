@@ -1,0 +1,5 @@
+{
+  "title": "Homelab",
+  "description": "Check machine status, wake a computer or open an SSH connection.",
+  "port": 8765
+}
