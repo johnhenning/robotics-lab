@@ -11,7 +11,10 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from missions import Table
 
 import gymnasium as gym
 from driving import SCENARIOS, Driving
@@ -300,7 +303,11 @@ class Body:
             self.env = None
 
 
-def local(mode: str, seed: int, options: Record) -> Body | Episode | Driving:
+def local(mode: str, seed: int, options: Record) -> Body | Episode | Driving | Table:
+    if mode == "grasp":
+        from missions import Table
+
+        return Table(seed, options["policy"])
     if mode in SCENARIOS:
         return Driving(mode, seed, options)
     if mode in TASKS:

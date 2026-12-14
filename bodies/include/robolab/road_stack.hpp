@@ -3,6 +3,7 @@
 #include <prediction_lab/forecaster.hpp>
 #include <robolab/road_perception.hpp>
 #include <map>
+#include <optional>
 #include <set>
 #include <tuple>
 
@@ -121,6 +122,15 @@ struct Report {
     std::string override = "none";
 };
 
+// Route restrictions are evaluated against estimated pose. Replacing the
+// whole value also clears any restriction left over from an earlier task.
+struct Constraints {
+    bool hold = false;
+    double speed = 0.;
+    std::optional<double> stop_x;
+    bool keep_lane = false;
+};
+
 // This boundary accepts only sensor readings, a static route and an experiment
 // profile. Neither a simulator handle nor its dynamic actors are available.
 class Stack {
@@ -145,12 +155,64 @@ class Stack {
     // faster vehicle behind in the passing lane. Hold our lane through
     // the incident. The trigger uses only filtered positions and speeds.
     bool hold_lane_ = false;
+    Constraints mission_;
+
+    // Retain the driver's steering and all stronger braking requests, including
+    // when another guard has already selected a lower target speed.
+    sim::detail::Plan limit(sim::detail::Plan cmd) const {
+        const auto &pose = report_.pose;
+        if (mission_.speed > 0. && cmd.target > mission_.speed) {
+            cmd.target = mission_.speed;
+            // Same proportional speed controller as the driver, reserving
+            // the wheel sensor's 0.04 m/s error at the ceiling.
+            const double a = 1.6 * (cmd.target - .04 - pose.speed);
+            cmd.accel = std::min(cmd.accel, std::max(-6., a));
+        }
+        if (!mission_.hold && !mission_.stop_x)
+            return cmd;
+
+        const double x = mission_.hold ? pose.x : *mission_.stop_x;
+        const double remaining = x - pose.x;
+        const bool immediate = remaining <= .06;
+        // Shorten the displayed route without extending a nearer safety stop.
+        if (immediate) {
+            cmd.path = {{pose.x, pose.y}};
+        } else if (!cmd.path.empty() && x < cmd.path.back()[0]) {
+            auto next = std::upper_bound(cmd.path.begin(), cmd.path.end(), x,
+                                         [](double v, const Point &p) { return v < p[0]; });
+            if (next != cmd.path.begin()) {
+                const auto &p = *(next - 1);
+                const double u = (x - p[0]) / ((*next)[0] - p[0]);
+                *next = {x, std::lerp(p[1], (*next)[1], u)};
+                cmd.path.erase(next + 1, cmd.path.end());
+            }
+        }
+        // Cruise until the 3 m/s² stopping envelope, allowing one control
+        // interval to react. Late requests saturate at the 6 m/s² limit.
+        if (immediate || remaining <= pose.speed * pose.speed / 6. + pose.speed / 30. + .04) {
+            const double a = sim::detail::stop_accel(pose.speed, immediate ? 0. : remaining - .03);
+            cmd.accel = std::min(cmd.accel, a);
+            cmd.target = 0.;
+            if (report_.override == "none" && cmd.decision != "stop" && cmd.decision != "yield" &&
+                cmd.decision != "brake")
+                cmd.decision = mission_.hold ? "hold" : "mission stop";
+        }
+        return cmd;
+    }
 
   public:
     Stack(const sim::Layout &layout, bool cautious)
         : map_(route(layout)), localization_(map_), planner_(cautious, map_) {}
 
     const Report &report() const { return report_; }
+
+    void constrain(Constraints next = {}) {
+        if (!std::isfinite(next.speed) ||
+            (next.speed != 0. && (next.speed < 1. || next.speed > 25.)) ||
+            (next.stop_x && !std::isfinite(*next.stop_x)))
+            throw std::invalid_argument("Expected speed 0 or 1–25 m/s and a finite stop coordinate");
+        mission_ = next;
+    }
 
     sim::detail::Plan step(int tick, const sim::Sensors &sample) {
         if (tick != tick_)
@@ -203,7 +265,7 @@ class Stack {
         const bool unknown = light == "unknown" && pose.x < map_.offset - 10.;
         // Avoid committing to a lane change during the velocity warm-up.
         if (!street && tick < 8)
-            return {"observe", pose.speed, 0., 0., {{pose.x, pose.y}, {pose.x + 10, pose.y}}};
+            return limit({"observe", pose.speed, 0., 0., {{pose.x, pose.y}, {pose.x + 10, pose.y}}});
         if (mode == "highway" && std::ranges::any_of(actors, [&](const auto &a) {
                 const double dx = a.x - pose.x;
                 return dx > 0 && dx < 45 && std::abs(a.y - pose.y) < 1.5 && a.speed < 10. &&
@@ -212,8 +274,9 @@ class Stack {
             hold_lane_ = true;
         // The existing driver's "braking" policy permits stronger
         // deceleration and inhibits initiating a new pass.
-        auto cmd =
-            planner_.plan(hold_lane_ ? "braking" : mode, {ego, actors, unknown ? "red" : light});
+        const bool no_pass = hold_lane_ ||
+                             (mode == "highway" && (mission_.keep_lane || mission_.hold));
+        auto cmd = planner_.plan(no_pass ? "braking" : mode, {ego, actors, unknown ? "red" : light});
         if (unknown)
             report_.override = "signal unknown";
         if (street && cmd.decision == "cruise" && pose.x < map_.offset - (city ? 9.5 : 3.) &&
@@ -235,7 +298,7 @@ class Stack {
             cmd.decision = "brake";
             report_.override = "collision risk";
         }
-        return cmd;
+        return limit(std::move(cmd));
     }
 };
 } // namespace robolab::road

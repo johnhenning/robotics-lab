@@ -85,6 +85,16 @@ class Driving {
             throw std::invalid_argument("Unknown road sensing mode");
     }
 
+    void constrain(bool hold = false, double speed = 0., std::optional<double> stop_x = {},
+                   bool keep_lane = false) {
+        std::unique_lock lock(mutex_, std::try_to_lock);
+        if (!lock.owns_lock())
+            throw std::runtime_error("Concurrent driving step");
+        if (sensing_ == "oracle" && (hold || speed != 0. || stop_x || keep_lane))
+            throw std::invalid_argument("Driving constraints require sensor estimates");
+        stack_.constrain({hold, speed, stop_x, keep_lane});
+    }
+
     py::dict step() {
         std::unique_lock lock(mutex_, std::try_to_lock);
         if (!lock.owns_lock())

@@ -6,6 +6,7 @@ import os
 from functools import partial
 from pathlib import Path
 
+from missions import Service
 from navigation import Episode
 from policies import available
 from robotics_viz.experiments import Experiments
@@ -63,6 +64,7 @@ def main() -> None:
         disturbances=True,
         driving=True,
         road_sensors=True,
+        missions=Service(),
         supervision=not args.legacy_only,
         warehouse_methods=WAREHOUSE_METHODS if not args.legacy_only else None,
     )

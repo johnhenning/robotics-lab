@@ -867,3 +867,137 @@ The build requires a C++20 compiler.
 | Timing looks worse at 2× | The cart budget drops from about 33.3 ms to 16.7 ms. Compare **Response** and **Budget** in Runtime. Response includes dispatch and worker communication. Tick compute excludes delivery and drawing. Manual steps have no deadline. |
 
 Continue to [recordings and sensor replay](replay.md) or the [handbook home](index.mdx).
+
+## Giving instructions
+
+In **Simulation → Live**, save the shared run before loading another.
+Choose **Mac mini**, an environment and a seed. Select **Load** and stay paused.
+
+1. Under **Give an instruction**, choose an example or type an affirmative
+   request. **Local rules** checks the steps. When available, **Apple
+   on-device** also checks each intent against those rules.
+2. Select **Preview plan** to review up to five steps without moving.
+   Join steps with “then”. A block transfer takes two steps. Put stop or finish last.
+3. Choose **Run plan**. **Pause** lets you inspect or advance one tick.
+   **Resume** continues the plan. **Cancel plan** discards remaining
+   steps and pauses the simulation. Changes invalidate the preview.
+
+| Environment | Try this | Constraints |
+|---|---|---|
+| City intersection | Wait for green then go | Select **Fusion**. A green signal requires a traffic light. |
+| Highway traffic | Stay in this lane and drive at 15 m/s | With **Fusion**, use speed limits of 1–25 m/s and advances of 1–250 m. Leave room to brake before the route ends. |
+| Warehouse | Wait 1 second then go to the north goal | Select **Supervised**. Goals are north, center or south. Advances accept 0.2–10 m and speed limits accept 0.1–1.45 m/s. |
+| Tabletop grasping | Put the red block in the left bin | Choose red, green or blue and a left or right bin. |
+
+Waits take 0.1–12 simulated seconds. Advances measure progress along X.
+If a plan fails, check the highlighted step’s reason. The default warehouse
+controller can stop in the moving actor’s path on a southbound crossing.
+For that route, try **Move clear** with **Pass memory**.
+
+### Compare tabletop policies
+
+Select **Tabletop grasping**, choose **Arm policy** and load seed **41**.
+
+- **Color detector + IK** uses an idealized overhead image and inverse
+  kinematics. Try “Pick up the green block”, then “Place it in the right
+  bin then return home”. Watch the fingers close and check the camera
+  after release.
+- **Table VLA · experimental** accepts one transfer immediately after
+  reset. The local interpreter extracts the color and side. The trained
+  vision-language-action policy reads the initial image and joint state
+  and predicts 151 sets of joint targets in one pass. It cannot replan
+  after a disturbance. Studio checks for lift, release and visibility
+  in the requested bin. Reset before the next transfer.
+
+### Run and extend a mission
+
+From the `robotics-lab` checkout, use fresh output paths. The CLI runs
+its own simulation. Without `--preview` it executes the accepted plan.
+
+```sh
+uv run robolab instruct --mode city --text "Wait for green then go" --preview
+uv run robolab instruct --mode grasp --text "Put the red block in the left bin" \
+  --seed 41 --output reports/red-left.json
+uv run robolab train-table --output data/table-vla.npz
+uv run robolab instruct --mode grasp --policy learned --seed 41 \
+  --text "Put the blue block in the right bin"
+uv run robolab check grasp
+uv run robolab check table-vla
+uv run robolab check missions
+```
+
+Restart Studio after training. For another checkpoint directory, set
+`ROBOLAB_POLICY_DIR` and keep the filename `table-vla.npz`. For warehouse
+instructions, [configure supervision](builds.md#run-a-supervised-simulation).
+To add a step, update the parser
+in `reasoning_lab.instructions`, the scene checks and runner in
+`examples/missions.py` or `examples/route_mission.py`, and the mission tests.
+
+### Try SmolVLA on LIBERO Spatial
+
+Open **SmolVLA · Franka Panda** in Live when the optional worker is
+enabled. This lab runs independently of the Studio player.
+
+1. Choose **Scene** and **Seed**. Scenes 0–9 describe the black bowl’s
+   starting location, including **Table center** (2), **Top drawer** (4)
+   and **On stove** (7). **Use example** restores the scene instruction.
+2. Choose **Start run**. SmolVLA receives your text directly without
+   plan preview. LIBERO scores the selected scene’s fixed goal even
+   when your text requests something else.
+3. Inspect **Overhead**, **Wrist** and the seven action channels. Use the
+   lab’s **Pause**, **Resume** or **Cancel**. Drag the slider to inspect
+   a captured frame and choose **Latest** to follow the run again.
+
+One shared job runs at a time. The eight-minute budget includes pauses.
+Use **Download run · JSON** to save both camera previews, tool state,
+actions, timing, task and policy revision after the run. Starting another job replaces the trace.
+
+### Enable the optional worker
+
+Review the [LeRobot SmolVLA guide](https://huggingface.co/docs/lerobot/en/smolvla).
+The [LIBERO policy](https://huggingface.co/lerobot/smolvla_libero) and
+[SmolVLM2 model](https://huggingface.co/HuggingFaceTB/SmolVLM2-500M-Video-Instruct)
+list [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+Review the [LIBERO code license](https://github.com/Lifelong-Robot-Learning/LIBERO/blob/master/LICENSE)
+and [scene assets](https://huggingface.co/datasets/lerobot/libero-assets/tree/main)
+separately.
+
+Run setup as the Studio user. Preparation downloads pinned resources
+into the local cache. The worker uses a separate Python 3.12 environment
+in `vla/.venv` and runs offline. Studio stays on Python 3.14.
+
+```sh
+cd vla
+uv run prepare.py
+cd ..
+export ROBOLAB_VLA_WORKER="$PWD/vla"
+uv run robolab check vla-jobs
+uv run robolab studio --legacy-only
+```
+
+To reproduce a run, from the `vla` directory on Apple silicon use the following
+commands. Use `--device cpu` for a slower CPU run. Seeded placement uses
+the simulator reset function. It differs from published LIBERO evaluations
+using saved starting states.
+
+```sh
+uv run check_simulator.py
+uv run check_policy.py --device mps
+uv run rollout.py --device mps --task 0 --seed 41 --output ../reports/bowl.json
+uv run benchmark.py --device mps --seed 41
+```
+
+The job check uses a test subprocess. Omit `--legacy-only` when running
+with the warehouse supervisor.
+
+### Mission and worker API
+
+Follow the [Studio HTTP API](http.md) for origin and simulation headers.
+Read `GET /api/state` for `instructions`, `engines`, `learned` and `vla`.
+
+| JSON POST | Operation and fields |
+|---|---|
+| `/api/control` | Preview with `op=plan`, current `generation`, `tick` from `frame.tick`, `engine=local` and `text` up to 240 characters. Check for `error` and review `steps`. |
+| `/api/control` | Execute with `op=execute` and the returned `generation`, `tick` and single-use `id`. Follow `frame.mission`. Stop with `op=cancel` and current `generation`. |
+| `/api/vla` | Start with `op=start`, `task` 0–9, `seed` 0–999999 and one printable line of `text` up to 180 characters. |
+| `/api/vla` | Poll with `op=status` for `id`, `status`, `count`, `frame` and `reason`. Include `id` and a captured `tick` to seek. Send `pause`, `resume` or `cancel` as `op` with the active job’s `id`. Use `op=export` with the completed job’s `id` for all frames. |

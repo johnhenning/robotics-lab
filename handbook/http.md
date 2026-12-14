@@ -4,6 +4,9 @@ Studio serves one shared simulation per process. Each browser handles
 replay independently. Reading state leaves the simulation unchanged.
 A control request changes the shared session or writes a recording.
 
+
+[Instructions and SmolVLA](./studio.md#mission-and-worker-api) describes how to preview a plan, execute it and review a separate LIBERO simulation. Both features are optional.
+
 ## Connect to Studio
 
 Direct access uses loopback on port 8788 by default. Use the exact host
