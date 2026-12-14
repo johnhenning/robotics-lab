@@ -6,7 +6,6 @@ import json
 import re
 import subprocess
 import zipfile
-from bisect import bisect_left
 from collections.abc import Callable
 from pathlib import Path
 
@@ -14,10 +13,7 @@ import imageio_ffmpeg
 import numpy as np
 from PIL import Image
 
-
-def nearest(times: list[float], t: float) -> int:
-    i = bisect_left(times, t)
-    return min((max(0, i - 1), min(len(times) - 1, i)), key=lambda j: abs(times[j] - t))
+from robotics_lab._preview import FPS, Timeline, nearest, stream, timeline
 
 
 def preview(
@@ -25,8 +21,7 @@ def preview(
     key: str,
     title: str,
     sensors: str,
-    start: float,
-    end: float,
+    samples: Timeline,
     pair: Callable[[float], tuple[Image.Image, Image.Image]],
 ) -> None:
     if not re.fullmatch("[a-z0-9-]+", key):
@@ -34,8 +29,7 @@ def preview(
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = root / (key + ".mp4")
     pending = root / (key + ".next.mp4")
-    count = int((end - start) * 10) + 1
-    width, height = pair(start)[0].size
+    width, height = pair(samples.start)[0].size
     command = [
         imageio_ffmpeg.get_ffmpeg_exe(),
         "-loglevel",
@@ -49,7 +43,7 @@ def preview(
         "-s",
         f"{2 * width}x{height}",
         "-r",
-        "10",
+        str(FPS),
         "-i",
         "pipe:0",
         "-an",
@@ -70,8 +64,8 @@ def preview(
     with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
         assert encoder.stdin is not None
         with encoder.stdin as stream:
-            for i in range(count):
-                left, right = pair(start + i / 10)
+            for stamp in samples:
+                left, right = pair(stamp)
                 if left.size != (width, height) or left.size != right.size:
                     raise ValueError("Mismatched sensors")
                 out = Image.new("RGB", (width * 2, height))
@@ -81,25 +75,14 @@ def preview(
         if encoder.wait():
             raise RuntimeError("Video encoding failed")
     pending.replace(path)
-    meta = dict(key=key, title=title, sensors=sensors, count=count, fps=10)
+    meta = dict(key=key, title=title, sensors=sensors, count=samples.count, fps=FPS)
     path.with_suffix(".json").write_text(json.dumps(meta))
-    print(key, count, flush=True)
+    print(key, samples.count, flush=True)
 
 
 def tum(source: Path, root: Path) -> None:
-    def track(sensor: str) -> tuple[list[float], list[Path]]:
-        rows = [
-            line.split()
-            for line in (source / (sensor + ".txt")).read_text().splitlines()
-            if line and not line.startswith("#")
-        ]
-        paths = [(source / row[1]).resolve() for row in rows]
-        if any(not p.is_relative_to(source.resolve()) for p in paths):
-            raise ValueError("Invalid sensor path")
-        return [float(row[0]) for row in rows], paths
-
-    rt, rgb = track("rgb")
-    dt, depth = track("depth")
+    rt, rgb = stream(source, "rgb")
+    dt, depth = stream(source, "depth")
 
     def pair(t: float) -> tuple[Image.Image, Image.Image]:
         with Image.open(rgb[nearest(rt, t)]) as img:
@@ -119,8 +102,7 @@ def tum(source: Path, root: Path) -> None:
         "tum-" + name,
         "TUM RGB-D · " + name,
         "RGB   /   Depth · near red, far blue, missing black",
-        max(rt[0], dt[0]),
-        min(rt[-1], dt[-1]),
+        timeline(rt, dt),
         pair,
     )
 
@@ -146,8 +128,7 @@ def euroc(source: Path, root: Path, key: str) -> None:
             "euroc-" + key,
             "EuRoC MAV · " + key,
             "Left camera   /   Right camera",
-            times[0],
-            times[-1],
+            timeline(times),
             pair,
         )
 
