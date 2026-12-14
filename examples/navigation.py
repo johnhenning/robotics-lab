@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
 from math import dist, hypot
 from pathlib import Path
 from typing import Any
@@ -40,8 +40,18 @@ class Navigator:
         self.pose = Gaussian([START[0] + 0.085, -0.07], np.eye(2) * 0.12**2, 0)
         self.goal = GOAL
         self.speed_cap = 1.05
+        self.gain = 2.8
 
     def observe(self, obs: Observation) -> dict[str, Any]:
+        stages = {}
+        last = time.perf_counter_ns()
+
+        def mark(label: str) -> None:
+            nonlocal last
+            now = time.perf_counter_ns()
+            stages[label] = (now - last) / 1e6
+            last = now
+
         ns = round(obs.tick * 1e9 / HZ)
         stamp = Stamp("sensor", "sim", ns, ns)
         if not self.channel.send(obs.tick, stamp, obs.local_xy.astype("<f4").tobytes()):
@@ -50,6 +60,7 @@ class Navigator:
         if msg is None or msg.sequence != obs.tick:
             raise RuntimeError("Missing scan")
         scan = np.frombuffer(msg.payload, "<f4").reshape(-1, 2).astype(float)
+        mark("Transport")
         if obs.tick:
             self.pose = self.pose.predict(obs.delta, np.eye(2) * 0.0015**2, ns)
         # Robust axis-aligned scan registration against the prior rectangular walls.
@@ -62,6 +73,7 @@ class Navigator:
                 fix = Gaussian([np.median(good)], [[0.01**2]], ns)
                 self.pose = self.pose.condition(fix, np.eye(2)[axis : axis + 1])
         x, y = map(float, self.pose.mean)
+        mark("Localization")
         world = scan + self.pose.mean
         inside = (
             (world[:, 0] > 0.06)
@@ -70,6 +82,7 @@ class Navigator:
         )
         # Present only non-wall returns to the causal scan tracker.
         tracks = self.tracker.update(ns, [tuple(p) for p in scan[inside]], (x, y, 0.0), now_ns=ns)
+        mark("Tracking")
         objects = []
         for tr in tracks:
             h = self.history[tr.track_id]
@@ -82,13 +95,15 @@ class Navigator:
             objects.append(
                 Object(tr.track_id, tr.position, tuple(f.position for f in forecast), moving)
             )
+        mark("Forecast")
         deviation = 2 * float(np.sqrt(np.trace(self.pose.cov)))
         route = self.planner.plan((x, y), self.goal, objects, deviation)
         target = route.waypoint
         reason = decide(localized=deviation < 0.2, blocked=route.decision == "detour")
+        mark("Planning")
         vx, vy = limit(
-            proportional(target[0] - x, 2.8, 2.0),
-            proportional(target[1] - y, 2.8, 2.0),
+            proportional(target[0] - x, self.gain, 2.0),
+            proportional(target[1] - y, self.gain, 2.0),
             self.speed_cap,
         )
         decision = route.decision
@@ -104,7 +119,13 @@ class Navigator:
             if mask.any() and blocked(float(along[mask].min()), speed * 0.10, 0.28):
                 vx = vy = 0.0
                 decision = "brake"
+        mark("Control")
         return dict(
+            cov=self.pose.cov.tolist(),
+            reason=reason,
+            hazard=route.hazard,
+            stages=stages,
+            stamp_ns=ns,
             t=obs.tick / HZ,
             tick=obs.tick,
             ego=[x, y],
@@ -120,9 +141,23 @@ class Navigator:
 
 
 class Episode:
-    def __init__(self, mode: str, seed: int) -> None:
+    def __init__(
+        self,
+        mode: str,
+        seed: int,
+        *,
+        noise: float = 0.006,
+        dropout: float = 0,
+        delay: int = 0,
+        obstacle: str = "scenario",
+    ) -> None:
         changed, actor = MODES[mode]
-        self.env = Crossing(changed=changed, crossing=actor, seed=seed)
+        self.env = Crossing(
+            changed=changed, crossing=actor, seed=seed, range_noise=noise, dropout=dropout
+        )
+        self.delay = deque([(0.0, 0.0)] * delay)
+        if obstacle != "scenario":
+            self.edit(obstacle, seed)
         self.agent = Navigator(
             ScanTracker(),
             Planner(),
@@ -139,11 +174,53 @@ class Episode:
         self.mode = mode
         self.seed = seed
 
+    def edit(self, obstacle: str, seed: int) -> None:
+        rng = np.random.default_rng(seed)
+        choices = {
+            "clear": None,
+            "north": (6.35, 1.45),
+            "south": PRIOR,
+            "center": (6.35, 0.0),
+            "seeded": (float(rng.uniform(5.2, 7.2)), float(rng.uniform(-1.7, 1.7))),
+        }
+        self.env.set_box(choices[obstacle])
+
+    def intervene(self, command: str) -> None:
+        vectors = {
+            "east": (0.6, 0),
+            "west": (-0.6, 0),
+            "northward": (0, 0.6),
+            "southward": (0, -0.6),
+            "stop": (0, 0),
+        }
+        if command in vectors:
+            self.manual = vectors[command]
+        elif command in ("spawn", "remove"):
+            self.env.set_actor(command == "spawn")
+        elif command in ("clear", "north", "south", "center", "seeded"):
+            self.edit(command, self.seed)
+        else:
+            raise ValueError("Unknown intervention")
+        self.intervention = command
+
     def step(self) -> dict[str, Any]:
         start = time.perf_counter_ns()
         if self.frame:
-            self.env.advance(*self.frame["action"])
-        frame = self.agent.observe(self.env.sense())
+            self.delay.append(tuple(self.frame["action"]))
+            applied = self.delay.popleft()
+            if hasattr(self, "manual"):
+                applied = self.manual
+                del self.manual
+            self.env.advance(*applied)
+        else:
+            applied = (0.0, 0.0)
+        obs = self.env.sense()
+        sensed = time.perf_counter_ns()
+        frame = self.agent.observe(obs)
+        frame["stages"]["Physics + scan"] = (sensed - start) / 1e6
+        frame["applied"] = applied
+        frame["intervention"] = getattr(self, "intervention", None)
+        self.intervention = None
         truth = self.env.reference()
         done = (
             "contact"

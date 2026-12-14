@@ -87,7 +87,13 @@ class Body:
 def local(mode: str, seed: int, options: Record) -> Body | Episode:
     if mode in TASKS:
         return Body(mode, seed, options)
-    run = Episode(mode, seed)
+    run = Episode(
+        mode,
+        seed,
+        **{k: options[k] for k in ("noise", "dropout", "delay", "obstacle") if k in options},
+    )
+    if options.get("controller") == "gentle":
+        run.agent.gain = 1.2
     run.agent.goal = (run.agent.goal[0], options["goal"])
     run.agent.speed_cap = options["cap"]
     return run
