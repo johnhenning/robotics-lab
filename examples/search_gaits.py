@@ -51,7 +51,14 @@ def decode(task: str, params: np.ndarray) -> Record:
     return dict(frequency_hz=freq, bias=bias, amplitude=amplitude, phase=phase)
 
 
-def controls(policy: str, coeff: Record, effort: float, time: float, hi: np.ndarray) -> np.ndarray:
+def controls(
+    policy: str,
+    coeff: Record,
+    effort: float,
+    time: float,
+    hi: np.ndarray,
+    obs: np.ndarray | None = None,
+) -> np.ndarray:
     if policy == "passive":
         return np.zeros_like(hi)
     if policy == "pulse":
@@ -59,7 +66,7 @@ def controls(policy: str, coeff: Record, effort: float, time: float, hi: np.ndar
         u[0] = float(time < 0.15)
     elif policy == "wave":
         u = np.sin(2 * math.pi * time + np.arange(len(hi)) * 0.8)
-    elif policy == "gait":
+    elif policy in ("gait", "heading"):
         theta = 2 * math.pi * coeff["frequency_hz"] * time
         u = np.array(
             [
@@ -69,7 +76,15 @@ def controls(policy: str, coeff: Record, effort: float, time: float, hi: np.ndar
         )
     else:
         raise ValueError("Unknown controller")
-    return u * effort * hi
+    command = u * effort * hi
+    if policy == "heading":
+        # The four hip motors produce a reaction torque on the torso.
+        if obs is None or obs.shape != (105,) or not np.isfinite(obs).all():
+            raise ValueError("Expected a finite Ant-v5 observation")
+        w, x, y, z = map(float, obs[1:5])
+        yaw = math.atan2(2 * (w * z + x * y), w * w + x * x - y * y - z * z)
+        command[::2] += effort * max(-0.1, min(0.1, 0.8 * yaw + 0.03 * float(obs[18])))
+    return command
 
 
 def rollout(

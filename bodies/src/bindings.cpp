@@ -16,7 +16,7 @@ struct ArticulatedRunner {
     std::mutex mutex;
 
     ArticulatedRunner(const std::string &task, py::object model, py::object data, Array obs,
-           const std::string &policy, double effort, py::dict weights, py::dict gait) {
+                      const std::string &policy, double effort, py::dict weights, py::dict gait) {
         auto mj = py::module_::import("mujoco");
         if (!py::isinstance(model, mj.attr("MjModel")) || !py::isinstance(data, mj.attr("MjData")))
             throw std::invalid_argument("Expected a MuJoCo model and data");
@@ -34,7 +34,7 @@ struct ArticulatedRunner {
                             std::vector<double>(values.data(), values.data() + values.size()));
         }
         robolab::Gait parameters;
-        if (policy == "gait") {
+        if (policy == "gait" || policy == "heading") {
             parameters = {gait["frequency_hz"].cast<double>(),
                           gait["bias"].cast<std::vector<double>>(),
                           gait["amplitude"].cast<std::vector<double>>(),
@@ -59,7 +59,7 @@ struct ArticulatedRunner {
                         "done"_a = f.done, "body"_a = f.torso, "reward"_a = f.reward,
                         "segments"_a = f.segments, "radii"_a = f.radii, "contacts"_a = f.contacts,
                         "episode_return"_a = f.total, "forward_m"_a = f.forward,
-                        "inference_ms"_a = f.inference_ms);
+                        "lateral_m"_a = f.lateral, "inference_ms"_a = f.inference_ms);
     }
 };
 } // namespace

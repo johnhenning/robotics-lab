@@ -40,7 +40,7 @@ struct Gait {
 
 struct Snapshot {
     int tick, steps, contacts;
-    double t, dt, reward = 0, total, forward, inference_ms = 0;
+    double t, dt, reward = 0, total, forward, lateral, inference_ms = 0;
     Point torso;
     std::vector<std::array<Point, 2>> segments;
     std::vector<double> radii;
@@ -56,7 +56,7 @@ class Body {
     robotics_sim::BodyMetrics metrics_;
     Data data_;
     std::string policy_;
-    double effort_, start_, total_ = 0;
+    double effort_, start_, start_y_, total_ = 0;
     int steps_ = 0, tick_ = 0, stride_, limit_;
     bool done_ = false;
     std::optional<control_lab::Actor> actor_;
@@ -83,6 +83,14 @@ class Body {
                 std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
             return;
         }
+        double correction = 0;
+        if (policy_ == "heading") {
+            // Ant-v5 excludes world X and Y. Read only orientation and body z rate.
+            const auto &o = observation_;
+            const double w = o[1], x = o[2], y = o[3], z = o[4];
+            const double yaw = std::atan2(2 * (w * z + x * y), w * w + x * x - y * y - z * z);
+            correction = effort_ * std::clamp(0.8 * yaw + 0.03 * o[18], -0.1, 0.1);
+        }
         const double angle = 2 * std::numbers::pi * gait_.frequency * d->time;
         for (int i = 0; i < m->nu; ++i) {
             double signal = 0;
@@ -90,9 +98,11 @@ class Body {
                 signal = std::sin(2 * std::numbers::pi * d->time + i * 0.8);
             if (policy_ == "pulse")
                 signal = i == 0 && d->time < 0.15;
-            if (policy_ == "gait")
+            if (policy_ == "gait" || policy_ == "heading")
                 signal = gait_.bias[i] + gait_.amplitude[i] * std::sin(angle + gait_.phase[i]);
             d->ctrl[i] = signal * effort_ * m->actuator_ctrlrange[2 * i + 1];
+            if (policy_ == "heading" && i % 2 == 0)
+                d->ctrl[i] += correction;
         }
     }
 
@@ -134,11 +144,16 @@ class Body {
             throw std::invalid_argument("Invalid initial state");
         mj_setState(model_.get(), data_.get(), state.data(), mjSTATE_INTEGRATION);
         start_ = data_->qpos[0];
+        start_y_ = data_->qpos[1];
         if (policy == "tqc" || policy == "ppo") {
             if (task != "humanoid")
                 throw std::invalid_argument("Expected Humanoid actor");
             actor_.emplace(policy, std::move(tensors));
-        } else if (policy == "gait") {
+        } else if (policy == "gait" || policy == "heading") {
+            if (policy == "heading" && (task != "ant" || observation_.size() != 105 ||
+                                        !std::all_of(observation_.begin(), observation_.end(),
+                                                     [](double x) { return std::isfinite(x); })))
+                throw std::invalid_argument("Expected a finite Ant-v5 observation");
             if (task == "humanoid")
                 throw std::invalid_argument("No periodic Humanoid gait");
             gait_.validate(model_->nu);
@@ -183,6 +198,7 @@ class Body {
         f.dt = stride_ * metrics_.dt();
         f.total = total_;
         f.forward = d->qpos[0] - start_;
+        f.lateral = d->qpos[1] - start_y_;
         return f;
     }
 };

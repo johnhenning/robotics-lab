@@ -57,6 +57,7 @@ def main() -> None:
         previews=args.previews,
         experiments=Experiments(installed()),
         body_controls=True,
+        heading_control=True,
         supervision=not args.legacy_only,
         warehouse_methods=WAREHOUSE_METHODS if not args.legacy_only else None,
     )

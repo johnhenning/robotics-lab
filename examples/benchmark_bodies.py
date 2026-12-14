@@ -24,7 +24,6 @@ def trial(
     times = []
     try:
         frame = episode.step()
-        y = frame["body"][1]
         while not frame["done"]:
             start = time.perf_counter_ns()
             frame = episode.step()
@@ -39,7 +38,7 @@ def trial(
             outcome=frame["done"],
             reward=frame["episode_return"],
             forward_m=frame["forward_m"],
-            lateral_m=abs(frame["body"][1] - y),
+            lateral_m=abs(frame["lateral_m"]),
             actor_sha256=frame.get("actor_sha256"),
             p95_ms=float(np.percentile(times, 95)),
         ), times
@@ -70,7 +69,12 @@ def main() -> None:
     results: list[Record] = []
     summaries: list[Record] = []
     for mode in args.tasks:
-        for policy in ("tqc", "ppo") if mode == "humanoid" else ("wave", "gait"):
+        policies = {
+            "ant": ("wave", "gait", "heading"),
+            "swimmer": ("wave", "gait"),
+            "humanoid": ("tqc", "ppo"),
+        }
+        for policy in policies[mode]:
             for effort in [0.3] if mode == "humanoid" else args.effort:
                 elapsed: dict[str, list[float]] = defaultdict(list)
                 grouped: dict[str, list[Record]] = defaultdict(list)
