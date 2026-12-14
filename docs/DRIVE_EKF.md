@@ -10,7 +10,7 @@ interface or external data is used.
 Use adjacent checkouts of [control-lab](https://github.com/johnhenning/control-lab/pull/3)
 and [robotics-belief](https://github.com/johnhenning/robotics-belief/pull/3).
 The measured revisions were 8fc5ccf and 81ed42c respectively. Run from the
-robotics-lab root with Python 3.12 and uv. Choose a fresh output directory.
+robotics-lab root with Python 3.14 and uv. Choose a fresh output directory.
 
 ```sh
 uv run --locked --with ../control-lab --with ../robotics-belief \

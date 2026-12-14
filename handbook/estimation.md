@@ -1,6 +1,6 @@
 # Evaluate localization and SLAM
 
-Start in the workspace directory containing the sibling repositories. Use Python 3.12 and uv. The first exercise uses simulated sensors and a known landmark map. The second estimates motion from recorded RGB-D images. Each command writes a new run, so choose a fresh output directory for a repeat.
+Start in the workspace directory containing the sibling repositories. Use Python 3.14 and uv. The first exercise uses simulated sensors and a known landmark map. The second estimates motion from recorded RGB-D images. Each command writes a new run, so choose a fresh output directory for a repeat.
 
 ## Compare wheel odometry and landmark corrections
 
@@ -48,7 +48,7 @@ uv run --project slam-lab --locked --extra benchmark --isolated \
 The script associates RGB and depth timestamps within 20 ms and converts depth values to metres by dividing by 5,000. It assumes Freiburg 1 intrinsics. The tracker receives calibrated packets. A separate callback reads the reference trajectory after the method closes.
 
 ```sh
-uv run --no-project --python 3.12 python - <<'PY'
+uv run --no-project --python 3.14 python - <<'PY'
 import json
 from pathlib import Path
 

@@ -19,7 +19,7 @@ The saved `config` records all three values. Re-run a parsed record with `trial(
 Run the regression checks and all 56 unpaced simulations from the same checkout.
 
 ```sh
-uv run --python 3.12 --locked --with ../robotics-core/native --with ../robotics-runtime \
+uv run --python 3.14 --locked --with ../robotics-core/native --with ../robotics-runtime \
   --with ../robotics-core --with ../robotics-sim --with ../robotics-belief \
   --with ../perception-lab --with ../prediction-lab --with ../reasoning-lab \
   --with ../control-lab --with ../motion-planning-lab python examples/check_stress.py

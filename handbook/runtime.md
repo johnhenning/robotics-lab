@@ -4,7 +4,7 @@ Use the C++20 scheduler in `robotics-runtime` to release callbacks against a hos
 
 ## Build the native components
 
-Start each shell block in the parent robotics workspace, with the repositories side by side. Use Python 3.12, uv, a C++20 compiler and stable Rust 1.90 or newer with Cargo. The commands below use a POSIX shell. On a fresh machine, dependency resolution may require network access.
+Start each shell block in the parent robotics workspace, with the repositories side by side. Use Python 3.14, uv, a C++20 compiler and stable Rust 1.90 or newer with Cargo. The commands below use a POSIX shell. On a fresh machine, dependency resolution may require network access.
 
 ```sh
 (
@@ -28,7 +28,7 @@ The scheduler is header-only for C++ callers. Add the repository with CMake `add
   cd robotics-core
   uv sync --locked
   cargo test --locked --manifest-path native/Cargo.toml
-  uv build --python 3.12 --wheel native --out-dir dist
+  uv build --python 3.14 --wheel native --out-dir dist
   uv pip install --python .venv/bin/python --no-deps --reinstall dist/robotics_transport-*.whl
   uv run --no-sync python -c 'import robotics_transport'
   uv run --no-sync pytest -q

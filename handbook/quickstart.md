@@ -1,6 +1,6 @@
 # First headless run
 
-Use Python 3.12, Git and uv. Run commands from the **parent directory** containing the repositories. Each code block starts there. The first example needs only `robotics-lab` and consumes no GPU time.
+Use Python 3.14, Git and uv. Run commands from the **parent directory** containing the repositories. Each code block starts there. The first example needs only `robotics-lab` and consumes no GPU time.
 
 ## 1 · Make one decision
 

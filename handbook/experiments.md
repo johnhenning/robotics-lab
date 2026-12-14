@@ -1,6 +1,6 @@
 # Experiments and benchmarks
 
-A reproducible comparison needs the inputs, configuration, code revisions, outcome and timing contract. Keep original traces alongside summary metrics. Every shell example starts in the parent robotics workspace with sibling checkouts. Use Python 3.12 and uv. The warehouse example also needs the [native runtime and transport](runtime.md).
+A reproducible comparison needs the inputs, configuration, code revisions, outcome and timing contract. Keep original traces alongside summary metrics. Every shell example starts in the parent robotics workspace with sibling checkouts. Use Python 3.14 and uv. The warehouse example also needs the [native runtime and transport](runtime.md).
 
 ## Verify a dataset
 

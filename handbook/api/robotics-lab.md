@@ -2,7 +2,7 @@
 
 Compose navigation scenarios and assess experiments.
 
-[All packages](index.md) · [Source at `5a4677eab3`](https://github.com/johnhenning/robotics-lab/tree/5a4677eab303e73fef11aeac86ba24528ce312b5/src)
+[All packages](index.md) · [Source at `0918cd0cfb`](https://github.com/johnhenning/robotics-lab/tree/0918cd0cfb44a8a6d919a96f0e49a247eb44e4e6/src)
 
 ## `robotics_lab`
 
@@ -16,7 +16,7 @@ Check elapsed sensor times and count frames.
 def timeline(times: Iterable[float]) -> int: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/5a4677eab303e73fef11aeac86ba24528ce312b5/src/robotics_lab/__init__.py#L7)
+[View source](https://github.com/johnhenning/robotics-lab/blob/0918cd0cfb44a8a6d919a96f0e49a247eb44e4e6/src/robotics_lab/__init__.py#L7)
 
 ## `robotics_lab.assessment`
 
@@ -30,7 +30,7 @@ Pick one first-frame ID, never rematch it and keep the full denominator.
 def assess(frames: Sequence[dict[str, Any]]) -> dict[str, float]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/5a4677eab303e73fef11aeac86ba24528ce312b5/src/robotics_lab/assessment.py#L10)
+[View source](https://github.com/johnhenning/robotics-lab/blob/0918cd0cfb44a8a6d919a96f0e49a247eb44e4e6/src/robotics_lab/assessment.py#L10)
 
 ## `robotics_lab.gateway`
 
@@ -42,7 +42,7 @@ Build a private landing page and loopback Caddy routes from one file per app.
 def build(root: Path) -> tuple[str, str]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/5a4677eab303e73fef11aeac86ba24528ce312b5/src/robotics_lab/gateway.py#L12)
+[View source](https://github.com/johnhenning/robotics-lab/blob/0918cd0cfb44a8a6d919a96f0e49a247eb44e4e6/src/robotics_lab/gateway.py#L13)
 
 ### `apply`
 
@@ -50,7 +50,7 @@ def build(root: Path) -> tuple[str, str]: ...
 def apply(root: Path, initial: bool) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/5a4677eab303e73fef11aeac86ba24528ce312b5/src/robotics_lab/gateway.py#L101)
+[View source](https://github.com/johnhenning/robotics-lab/blob/0918cd0cfb44a8a6d919a96f0e49a247eb44e4e6/src/robotics_lab/gateway.py#L114)
 
 ## `robotics_lab.navigation`
 
@@ -67,7 +67,7 @@ class Object:
     moving: bool
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/5a4677eab303e73fef11aeac86ba24528ce312b5/src/robotics_lab/navigation.py#L8)
+[View source](https://github.com/johnhenning/robotics-lab/blob/0918cd0cfb44a8a6d919a96f0e49a247eb44e4e6/src/robotics_lab/navigation.py#L8)
 
 ### `Route`
 
@@ -79,7 +79,7 @@ class Route:
     hazard: int | None = None
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/5a4677eab303e73fef11aeac86ba24528ce312b5/src/robotics_lab/navigation.py#L16)
+[View source](https://github.com/johnhenning/robotics-lab/blob/0918cd0cfb44a8a6d919a96f0e49a247eb44e4e6/src/robotics_lab/navigation.py#L16)
 
 ### `Planner`
 
@@ -97,7 +97,7 @@ class Planner:
     ) -> Route: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/5a4677eab303e73fef11aeac86ba24528ce312b5/src/robotics_lab/navigation.py#L22)
+[View source](https://github.com/johnhenning/robotics-lab/blob/0918cd0cfb44a8a6d919a96f0e49a247eb44e4e6/src/robotics_lab/navigation.py#L22)
 
 ### `limit`
 
@@ -105,4 +105,4 @@ class Planner:
 def limit(vx: float, vy: float, maximum: float=1.05) -> tuple[float, float]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/5a4677eab303e73fef11aeac86ba24528ce312b5/src/robotics_lab/navigation.py#L87)
+[View source](https://github.com/johnhenning/robotics-lab/blob/0918cd0cfb44a8a6d919a96f0e49a247eb44e4e6/src/robotics_lab/navigation.py#L87)

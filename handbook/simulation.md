@@ -1,6 +1,6 @@
 # Run a simulation and add an adapter
 
-Start in the workspace directory containing `robotics-lab/`, `robotics-sim/` and the other sibling repositories. Use Python 3.12 and uv. The cart integration also builds a Rust transport and a C++20 runtime. The standalone adapter below needs only the simulation checkout.
+Start in the workspace directory containing `robotics-lab/`, `robotics-sim/` and the other sibling repositories. Use Python 3.14 and uv. The cart integration also builds a Rust transport and a C++20 runtime. The standalone adapter below needs only the simulation checkout.
 
 ## Compare four corridor layouts
 
@@ -28,7 +28,7 @@ Use `--obstacle seeded` to vary crate placement. Add `--paced` for scheduler mea
 Read the first yield from the crossing run. The frame records the velocity applied during the preceding interval and the controller request for the next one. Delay and manual overrides can make them differ.
 
 ```sh
-uv run --no-project --python 3.12 python - <<'PY'
+uv run --no-project --python 3.14 python - <<'PY'
 import json
 from pathlib import Path
 

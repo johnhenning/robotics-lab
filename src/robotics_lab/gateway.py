@@ -129,8 +129,8 @@ def apply(root: Path, initial: bool) -> None:
 
 
 if __name__ == "__main__":
-    if sys.version_info[:2] != (3, 12):
-        raise SystemExit("Run this helper with uv run --no-project --python 3.12 gateway.py")
+    if sys.version_info[:2] != (3, 14):
+        raise SystemExit("Run this helper with uv run --no-project --python 3.14 gateway.py")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--initial", action="store_true", help="Prepare files before first start")
     args = parser.parse_args()

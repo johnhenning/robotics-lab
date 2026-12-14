@@ -30,7 +30,7 @@ time only. Each live episode is shared by everyone with control access.
 ## Optional fixed testbench
 
 Install the same sibling projects, native transport wheel, Gymnasium and MuJoCo
-into a Python 3.12 environment at `~/.robotics-lab/studio/.venv` on a trusted
+into a Python 3.14 environment at `~/.robotics-lab/studio/.venv` on a trusted
 SSH host. Copy `worker.py`, `navigation.py` and `worker.sh` from examples next
 to it. Test the login and verify its SSH host key before running
 `sh run-studio.sh --testbench my-ssh-alias`. Without the flag only local

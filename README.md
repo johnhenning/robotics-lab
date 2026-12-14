@@ -25,7 +25,7 @@ uv run --no-sync pytest -q
 uv build --wheel
 ```
 
-Import `robotics_lab` from Python 3.12. See [the executable examples](tests/test_baseline.py).
+Import `robotics_lab` from Python 3.14. See [the executable examples](tests/test_baseline.py).
 The [integration project](https://github.com/johnhenning/robotics-lab) coordinates
 the stack. Keep the package usable without sibling checkouts. Research use only.
 
@@ -78,7 +78,7 @@ cannot be preempted. Deadline misses include its effect on later jobs.
 
 Check out [robotics-belief](https://github.com/johnhenning/robotics-belief)
 and the other sibling repositories. Run `sh run-beliefs.sh` with Rust and
-Python 3.12 installed or pass a compatible local robotics-transport wheel
+Python 3.14 installed or pass a compatible local robotics-transport wheel
 as the first argument. The script prints a fresh output directory. Open
 the resulting original.rrd and changed.rrd in Rerun and scrub the elapsed
 timeline between frames 44 and 45. The matching JSON files contain the
@@ -114,7 +114,7 @@ origins, including the initial history-building gap in the denominator.
 
 ## Matched GPU replay
 
-Use the adjacent slam-lab Python 3.12 environment with its development
+Use the adjacent slam-lab Python 3.14 environment with its development
 and benchmark extras and the sibling repositories on main. The comparison
 uses slam-lab's remote campaign API. The source revisions for the benchmark
 are constants in [the campaign](examples/colab_matrix.py). Check that all
