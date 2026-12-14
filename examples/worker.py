@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import gymnasium as gym
+from driving import SCENARIOS, Driving
 from navigation import Episode
 from policies import DIGESTS, LOAD_VARIANTS, REVISIONS, Actor
 from robotics_sim.conditions import set_conditions
@@ -299,7 +300,9 @@ class Body:
             self.env = None
 
 
-def local(mode: str, seed: int, options: Record) -> Body | Episode:
+def local(mode: str, seed: int, options: Record) -> Body | Episode | Driving:
+    if mode in SCENARIOS:
+        return Driving(mode, seed, options)
     if mode in TASKS:
         return Body(mode, seed, options)
     if options.get("reasoning", "baseline") not in ("baseline", "agent"):

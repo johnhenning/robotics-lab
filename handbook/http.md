@@ -46,6 +46,39 @@ Use a recording when you need every saved frame.
 | `running`, `speed`, `error` | Clock active, pacing multiplier and worker failure flag. |
 | `frame` | Latest sample including episode `run_id`, elapsed seconds `t` and optional terminal outcome `done`. |
 
+## Driving frames
+
+When `driving` is true, the local Mac mini worker accepts `city`,
+`highway`, `merge`, `crosswalk` and `braking`. For a reset use the
+current generation, an integer seed, the target and exactly two options.
+This example is a request body for an isolated test instance.
+
+```json
+{
+  "op": "reset", "generation": 1, "target": "Mac mini",
+  "mode": "city", "seed": 41,
+  "options": {"profile": "normal", "traffic": "busy"}
+}
+```
+
+Profiles are `normal` and `cautious`. Traffic is `standard` or `busy`.
+Start, pause, speed, step, save and reset use the usual commands. Cart
+interventions are unavailable. The backend is `cpp`.
+
+| Snapshot field | Meaning |
+|---|---|
+| `tick`, `t`, `dt`, `limit` | Reset at tick 0, simulation time in seconds, 1/30 s interval, last possible tick 590 |
+| `decision`, `clearance`, `done` | Driver decision, minimum signed gap to another footprint in metres, null or `goal`, `collision`, `timeout` |
+| `road.mode`, `road.profile`, `road.traffic`, `road.signal` | Confirmed scenario settings and signal facing the ego car, or `none` |
+| `road.ego`, `road.actors` | Ego car and list of other actors. Each has `id`, `kind`, `x`, `y`, `yaw`, `speed`, `length` and `width` |
+| `road.path`, `road.goal_x` | Ordered XY route points and finish X coordinate in metres |
+| `road.target_speed`, `road.steering`, `road.accel` | Next command in m/s, radians and m/s² |
+
+Positive X is east, positive Y is north. Positions are footprint centres
+in metres. Yaw increases counterclockwise from east in radians. Speeds
+are in m/s. Actor kinds are `ego`, `car`, `truck` and `person`. Forecasts
+are browser projections. Use recorded actor positions for evaluation.
+
 ## Warehouse decision fields
 
 `supervision` announces support on the local Mac mini warehouse. On that

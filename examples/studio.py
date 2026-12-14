@@ -1,4 +1,4 @@
-"""Run one simulated cart, optionally behind an owner-restricted Tailscale Serve proxy."""
+"""Run one shared simulation, optionally behind an owner-restricted Tailscale Serve proxy."""
 
 import argparse
 import json
@@ -61,6 +61,7 @@ def main() -> None:
         body_trials=True,
         locomotion=True,
         disturbances=True,
+        driving=True,
         supervision=not args.legacy_only,
         warehouse_methods=WAREHOUSE_METHODS if not args.legacy_only else None,
     )

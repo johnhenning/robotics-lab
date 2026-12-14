@@ -10,6 +10,63 @@ session for everyone. All robot commands act in simulation.
 For setup, see the [quickstart](quickstart.md). To inspect a run without
 changing the shared session, open [Recordings](replay.md).
 
+## Drive through traffic
+
+In **Simulation → Live**, choose one of these environments. Studio selects
+the local **Mac mini** worker. Choose **Normal** and **Busy**, set seed
+**41**, and select **Load**. Choose **Start** to drive. Save any current
+work before loading a different scenario.
+
+| Environment | What to look for |
+|---|---|
+| City intersection | Cross traffic passes through the signalized junction. Watch the driver stay stopped on green until people finish crossing. |
+| Highway traffic | The blue car follows a slower truck, checks the next lane and changes lanes to pass. |
+| On-ramp merge | The car adjusts its speed for a gap, then joins the right lane. |
+| Pedestrian crossing | Walkers enter a marked crossing on a two-way street. The car yields without a signal. |
+| Sudden braking | The lead car brakes hard, slows down and resumes. Watch the lead car’s label and the blue car’s acceleration in Control. |
+
+Choose **3D** or **Top**. Toggle **Route**, **Forecasts** and **Labels**.
+The green line is the current plan. Purple marks project present motion
+1.5 seconds ahead. Labels show m/s and Telemetry shows the blue car's speed
+in km/h. The gap is the smallest distance to any actor's footprint,
+including people and vehicles in adjacent lanes.
+
+Pause, save and open **Recordings**. Scrub the intersection to roughly six
+seconds. Switch between **Simulation** to check the signal, **Reasoning**
+to see the change from stopping to yielding and **Control** to inspect
+the next steering and acceleration command. Return to Live, repeat with
+**Cautious** and save again. Under **Benchmarks**, choose the first drive
+as the comparison. Compare the same seed and traffic through the same
+timestamp. Cautious changes desired speed and following time. **Busy**
+adds traffic to the standard scene.
+
+### Reproduce a traffic experiment
+
+From robotics-lab, run the scripted integration checks or request a paired
+matrix. These commands use the Studio dependency group and leave the live
+session unchanged.
+
+```sh
+uv run --project stack --group studio python examples/check_driving.py
+uv run --project stack --group studio python examples/benchmark_driving.py \
+  --modes city highway merge crosswalk braking --seeds 41 42 43 44 \
+  --profiles normal cautious --traffic standard busy --output reports/driving.json
+```
+
+The second command runs 80 episodes. Compare completion, time, smallest
+sampled gap, peak braking and ticks spent in each decision. Its unpaced
+timings include converting the native snapshot to a Python object. Browser
+rendering, network delivery and real-time scheduling are outside this test.
+
+The [C++20 simulator](https://github.com/johnhenning/robotics-sim/blob/main/include/robotics_sim/driving.hpp)
+runs traffic, a kinematic bicycle and the driver together. It evaluates
+oriented rectangular footprints at 120 Hz and exports [30 Hz snapshots](http.md#driving-frames)
+through [the worker](https://github.com/johnhenning/robotics-lab/blob/main/examples/driving.py).
+A run ends on goal, collision or tick 590. The driver observes ideal actor
+states in a synthetic scene. Background traffic follows scripted paths.
+Camera detection, occlusion, pose estimation and belief updates are
+unavailable. This experiment does not measure real-world driving safety.
+
 ## Follow a warehouse crossing
 
 1. Open **Simulation**. On a narrow screen use the workspace selector

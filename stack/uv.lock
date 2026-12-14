@@ -573,7 +573,7 @@ dependencies = [
 [[package]]
 name = "robotics-sim"
 version = "0.1.0"
-source = { git = "https://github.com/johnhenning/robotics-sim.git?branch=main#44cc3b7bdfd8a3f143768725714f78a88d38b1e5" }
+source = { git = "https://github.com/johnhenning/robotics-sim.git?branch=main#1ba561968365997a353f7436f45f5a8839c003c9" }
 dependencies = [
     { name = "gymnasium", extra = ["mujoco"] },
     { name = "mujoco" },
@@ -589,7 +589,7 @@ source = { git = "https://github.com/johnhenning/robotics-core.git?subdirectory=
 [[package]]
 name = "robotics-viz"
 version = "0.1.0"
-source = { git = "https://github.com/johnhenning/robotics-viz.git?branch=main#1a27629e061c3c5c6753af40449732907388bb90" }
+source = { git = "https://github.com/johnhenning/robotics-viz.git?branch=main#6375598fac538955ef2e9c60cffd3bce93a1183c" }
 dependencies = [
     { name = "numpy" },
     { name = "pyarrow" },
