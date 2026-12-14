@@ -31,8 +31,8 @@ time only. Each live episode is shared by everyone with control access.
 
 Install the same sibling projects, native transport wheel, Gymnasium and MuJoCo
 into a Python 3.14 environment at `~/.robotics-lab/studio/.venv` on a trusted
-SSH host. Copy `worker.py`, `navigation.py` and `worker.sh` from examples next
-to it. Test the login and verify its SSH host key before running
+SSH host. Copy `worker.py`, `navigation.py`, `policies.py` and `worker.sh` from examples next
+to it. Install robotics-sim with `robotics_sim.geometry` before updating the worker. Test the login and verify its SSH host key before running
 `sh run-studio.sh --testbench my-ssh-alias`. Without the flag only local
 execution appears. The worker uses stdin and stdout. It has no web listener.
 Keep all datasets, credentials, and generated artifacts outside Git.
@@ -43,7 +43,7 @@ To render local research previews from trusted TUM RGB-D folders and a EuRoC
 archive with mav0 at the root, use the following optional overlay.
 
 ```sh
-uv run --locked --with numpy==1.26.4 --with pillow --with imageio-ffmpeg==0.6.0 \
+uv run --locked --with numpy==2.5.5 --with pillow --with imageio-ffmpeg==0.6.0 \
  python examples/previews.py reports/previews \
  --tum ../slam-lab/data/tum/rgbd_dataset_freiburg1_{desk,xyz} \
  --euroc data/euroc/V1_01_easy.zip --sequence v1-01-easy
@@ -103,7 +103,7 @@ checkpoints and keep their licenses with the numeric actors. From robotics-lab
 use the following commands.
 
 ```sh
-uv run --locked --with numpy==1.26.4 python examples/fetch_policies.py data
+uv run --locked --with numpy==2.5.5 python examples/fetch_policies.py data
 sh run-studio.sh
 ```
 
@@ -151,7 +151,7 @@ For the existing TUM Freiburg 1 previews, run this alongside perception-lab
 with its rgbd extra. Use a fresh destination. Keep generated data private.
 
 ```sh
-uv run --locked --with ../perception-lab --with numpy==1.26.4 --with pillow \
+uv run --locked --with ../perception-lab --with numpy==2.5.5 --with pillow \
  python examples/depth_replay.py reports/previews reports/previews \
  ../slam-lab/data/tum/rgbd_dataset_freiburg1_{desk,xyz}
 ```
@@ -192,3 +192,17 @@ The independent spin option uses shorter sleeps near each release and a
 bounded final busy wait. Zero retains the original scheduler. Report CPU
 time and tail latency along with deadline misses. Web playback uses a
 different clock.
+
+## Check interaction regressions
+
+From the integration repository, run the crossing and late-detour cases locally.
+The local baseline contacts the reversing obstacle on seed 503. Interactive
+guidance clears the lane. Passage memory should resolve both later timeouts
+on seeds 925 and 932.
+
+```sh
+uv run --locked --with ../robotics-core/native --with ../robotics-core \
+ --with ../robotics-sim --with ../robotics-belief --with ../perception-lab \
+ --with ../prediction-lab --with ../reasoning-lab --with ../control-lab \
+ --with ../motion-planning-lab examples/check_interactions.py
+```

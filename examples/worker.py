@@ -13,10 +13,10 @@ import time
 from typing import Any
 
 import gymnasium as gym
-import mujoco
 import numpy as np
 from navigation import Episode
 from policies import DIGESTS, REVISIONS, Actor
+from robotics_sim.geometry import capsule_geometry
 
 Record = dict[str, Any]
 TASKS = {"humanoid": "Humanoid-v5", "ant": "Ant-v5", "swimmer": "Swimmer-v5"}
@@ -67,13 +67,7 @@ class Body:
                 if terminated or truncated:
                     end = "terminated" if terminated else "timeout"
                     break
-        mujoco.mj_forward(model, data)
-        ids = np.flatnonzero(
-            np.isin(model.geom_type, [mujoco.mjtGeom.mjGEOM_CAPSULE, mujoco.mjtGeom.mjGEOM_SPHERE])
-        )
-        center = data.geom_xpos[ids]
-        axes = data.geom_xmat[ids].reshape(-1, 3, 3)[:, :, 2] * model.geom_size[ids, 1, None]
-        pts = np.stack((center - axes, center + axes), axis=1)
+        pts, radii = capsule_geometry(model, data)
         self.total += reward
         if self.tick >= self.limit:
             end = end or "timeout"
@@ -84,7 +78,7 @@ class Body:
             dt=float(env.dt * self.stride),
             done=end,
             segments=pts.round(5).tolist(),
-            radii=model.geom_size[ids, 0].tolist(),
+            radii=radii.tolist(),
             contacts=int(data.ncon),
             reward=reward,
             body=data.xpos[1].tolist(),
