@@ -9,6 +9,7 @@
 #     "robotics-belief",
 #     "robotics-core",
 #     "robotics-lab",
+#     "robolab-warehouse",
 #     "robotics-runtime",
 #     "robotics-safety",
 #     "robotics-sim",
@@ -24,6 +25,7 @@
 # robotics-belief = { path = "../../robotics-belief", editable = true }
 # robotics-core = { path = "../../robotics-core", editable = true }
 # robotics-lab = { path = "..", editable = true }
+# robolab-warehouse = { path = "../native" }
 # robotics-runtime = { path = "../../robotics-runtime", editable = true }
 # robotics-safety = { path = "../../robotics-safety", editable = true }
 # robotics-sim = { path = "../../robotics-sim", editable = true }

@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=74", "pybind11==3.0.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "robolab-warehouse"
+version = "0.1.0"
+description = "Single-call C++ warehouse navigation pipeline"
+requires-python = ">=3.14,<3.15"
+
+[tool.setuptools]
+packages = []
+
+[tool.uv]
+cache-keys = [{file = "pyproject.toml"}, {file = "setup.py"}, {file = "src/*.cpp"}, {file = "include/warehouse/*.hpp"}]

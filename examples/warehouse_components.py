@@ -2,25 +2,16 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
 from control_lab import PID, lqr, mpc, proportional
-from perception_lab import Segmenter
+from perception_lab import OccupancyGrid, ScanTracker, Segmenter
 from prediction_lab import Forecast, predict
 from robotics_belief import Gaussian, nis
 from robotics_sim.crossing import LENGTH, START, WALL
 
 from robotics_lab.navigation import Planner, limit
-
-if TYPE_CHECKING:
-    from control_lab.native import PlanarController
-    from motion_planning_lab.native import RoutePlanner
-    from perception_lab import OccupancyGrid, ScanTracker
-    from perception_lab.native import OccupancyGrid as NativeGrid
-    from perception_lab.native import ScanTracker as NativeTracker
-    from prediction_lab.native import Forecaster
-    from robotics_belief.native import PlanarFilter
 
 type Point = tuple[float, float]
 
@@ -114,38 +105,18 @@ class PythonForecast:
 class Components:
     """A fresh set of stateful collaborators, never shared between episodes."""
 
-    belief: PythonBelief | PlanarFilter
-    tracker: ScanTracker | NativeTracker
-    grid: OccupancyGrid | NativeGrid
-    forecast: PythonForecast | Forecaster
-    planner: Planner | RoutePlanner
-    controller: Callable[[str, float], PythonControl | PlanarController]
+    belief: PythonBelief
+    tracker: ScanTracker
+    grid: OccupancyGrid
+    forecast: PythonForecast
+    planner: Planner
+    controller: Callable[[str, float], PythonControl]
 
 
 def assemble(methods: dict[str, str], segmenter: Segmenter) -> Components:
     initial = (START[0] + 0.085, -0.07)
-    if methods["backend"] == "cpp":
-        try:
-            from control_lab.native import PlanarController
-            from motion_planning_lab.native import RoutePlanner
-            from perception_lab.native import OccupancyGrid, ScanTracker
-            from prediction_lab.native import Forecaster
-            from robotics_belief.native import PlanarFilter
-        except ImportError as error:
-            raise RuntimeError(
-                "Build the C++20 warehouse packages or select the Python backend"
-            ) from error
-        return Components(
-            PlanarFilter(initial, 0.12**2, LENGTH, WALL, methods["estimation"], methods["belief"]),
-            ScanTracker(segmenter=segmenter),
-            OccupancyGrid(),
-            Forecaster(methods["prediction"]),
-            RoutePlanner(pass_memory=methods["planning"] == "pass-memory"),
-            PlanarController,
-        )
     if methods["backend"] != "python":
         raise ValueError("Unknown warehouse backend")
-    from perception_lab import OccupancyGrid, ScanTracker
 
     return Components(
         PythonBelief(initial, methods),

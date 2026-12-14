@@ -21,7 +21,7 @@ from reasoning_lab.agent import DecisionAgent
 from robotics_belief import Gaussian, nees
 from robotics_core import Stamp
 from robotics_core.transport import Channel
-from robotics_sim.crossing import GOAL, HZ, LENGTH, PRIOR, WALL, Crossing, Observation
+from robotics_sim.crossing import GOAL, HZ, LENGTH, PRIOR, START, WALL, Crossing, Observation
 from warehouse_components import Components, assemble
 
 from robotics_lab.navigation import Object, Route
@@ -55,6 +55,120 @@ def model_snapshot(policy: ModelPolicy, *, selected: bool = False) -> dict[str, 
         for key in ("probabilities", "confidence", "call_index"):
             snapshot.pop(key, None)
     return snapshot
+
+
+def explain(decision: str, event: dict[str, Any] | None) -> str:
+    return {
+        "clear_lane": "Projected conflict while stationary",
+        "yield": "Predicted conflict",
+        "hold": event["reason"] if event else "Hold",
+        "brake": "Near return",
+        "arrived": "Goal tolerance",
+        "detour": "Map obstruction",
+        "relocalize": "Pose uncertainty",
+        "continue": "Route open",
+    }[decision]
+
+
+class NativeNavigator:
+    """The simulator submits an observation and receives a trace and gated command."""
+
+    def __init__(
+        self,
+        methods: dict[str, str],
+        channel: Channel,
+        segmenter: Segmenter,
+        delay: int,
+        safety: str,
+        reasoning: str,
+        model_policy: ModelPolicy | None,
+    ) -> None:
+        try:
+            from robolab_warehouse import Pipeline
+        except ImportError as exc:
+            raise RuntimeError(
+                "Build robotics-lab/native with the sibling checkouts or select --backend python"
+            ) from exc
+        self.methods = methods
+        self.channel = channel
+        self.goal = GOAL
+        self.speed_cap = 1.05
+        self.controller = "baseline"
+        self.guidance = "local"
+        self.reasoning = reasoning
+        self.model_policy = model_policy
+        self.policy = model_policy
+        self.policy_name = model_policy.provider if model_policy is not None else "lookahead"
+        if reasoning == "apple":
+            from reasoning_lab.apple import ApplePolicy
+
+            self.policy = ApplePolicy()
+            self.policy_name = "apple"
+        self.pipeline = Pipeline(
+            initial=(START[0] + 0.085, -0.07),
+            length=LENGTH,
+            wall=WALL,
+            estimation=methods["estimation"],
+            belief=methods["belief"],
+            prediction=methods["prediction"],
+            noise=segmenter.noise_m,
+            pass_memory=methods["planning"] == "pass-memory",
+            supervised=safety == "supervised",
+            agent=reasoning != "baseline",
+            delay=delay,
+        )
+        self.pending = self.pipeline.intervene(None, False)
+
+    def command(self, manual: tuple[float, float] | None, edited: bool) -> dict[str, Any]:
+        if manual is not None or edited:
+            return self.pipeline.intervene(manual, edited)
+        return self.pending
+
+    def observe(self, obs: Observation) -> dict[str, Any]:
+        start = time.perf_counter_ns()
+        ns, payload = transport(self.channel, obs)
+        sent = time.perf_counter_ns()
+        frame, self.pending = self.pipeline.step(
+            obs.tick,
+            ns,
+            obs.delta,
+            payload,
+            self.goal,
+            self.speed_cap,
+            self.guidance == "interactive",
+            self.controller,
+            self.policy,
+            self.policy_name,
+        )
+        frame["stages"]["Transport"] = (sent - start) / 1e6
+        event = frame["agent"]
+        if self.model_policy is not None:
+            event["model"] = model_snapshot(
+                self.model_policy, selected=event["reason"] == "Policy selection"
+            )
+        frame.update(
+            reasoning=self.reasoning,
+            warehouse_methods=self.methods.copy(),
+            guidance=self.guidance,
+            controller=self.controller,
+            reason=explain(frame["decision"], event),
+            stamp_ns=ns,
+            t=obs.tick / HZ,
+            tick=obs.tick,
+            goal=list(self.goal),
+        )
+        return frame
+
+
+def transport(channel: Channel, obs: Observation) -> tuple[int, bytes]:
+    ns = round(obs.tick * 1e9 / HZ)
+    stamp = Stamp("sensor", "sim", ns, ns)
+    if not channel.send(obs.tick, stamp, obs.local_xy.astype("<f8", copy=False).tobytes()):
+        raise RuntimeError("Scan transport is full")
+    msg = channel.receive(ns, "sim")
+    if msg is None or msg.sequence != obs.tick:
+        raise RuntimeError("Missing scan")
+    return ns, msg.payload
 
 
 class Navigator:
@@ -102,14 +216,8 @@ class Navigator:
             stages[label] = (now - last) / 1e6
             last = now
 
-        ns = round(obs.tick * 1e9 / HZ)
-        stamp = Stamp("sensor", "sim", ns, ns)
-        if not self.channel.send(obs.tick, stamp, obs.local_xy.astype("<f4").tobytes()):
-            raise RuntimeError("Scan transport is full")
-        msg = self.channel.receive(ns, "sim")
-        if msg is None or msg.sequence != obs.tick:
-            raise RuntimeError("Missing scan")
-        scan = np.frombuffer(msg.payload, "<f4").reshape(-1, 2).astype(float)
+        ns, payload = transport(self.channel, obs)
+        scan = np.frombuffer(payload, "<f8").reshape(-1, 2).astype(np.float32).astype(float)
         mark("Transport")
         belief = self.components.belief.step(ns, obs.delta, scan)
         x, y = belief["mean"]
@@ -273,16 +381,7 @@ class Navigator:
                 key: belief[key] for key in ("nis", "fixes", "localized", "planner_margin")
             },
             advisory=reason,
-            reason={
-                "clear_lane": "Projected conflict while stationary",
-                "yield": "Predicted conflict",
-                "hold": event["reason"] if event else "Hold",
-                "brake": "Near return",
-                "arrived": "Goal tolerance",
-                "detour": "Map obstruction",
-                "relocalize": "Pose uncertainty",
-                "continue": "Route open",
-            }[decision],
+            reason=explain(decision, event),
             task=asdict(task),
             hazard=route.hazard,
             stages=stages,
@@ -325,36 +424,18 @@ class Episode:
         if (reasoning == "model") != (model_policy is not None):
             raise ValueError("Model mode requires an explicit Python policy")
         supervisor = None
-        if safety == "supervised":
+        if safety == "supervised" and choices["backend"] == "python":
             try:
-                if choices["backend"] == "cpp":
-                    from robotics_safety.native import supervise
-                else:
-                    from robotics_safety.planar import supervise
+                from robotics_safety.planar import supervise
             except ImportError as exc:
-                raise RuntimeError(
-                    "Supervised simulation requires the robotics-safety sibling with planar support"
-                ) from exc
+                raise RuntimeError("Supervised simulation requires robotics-safety") from exc
             supervisor = supervise
-        workflow = None
-        if model_policy is not None:
-            workflow = DecisionAgent(
-                backend=choices["backend"], policy=model_policy, policy_name=model_policy.provider
-            )
-        elif reasoning == "apple":
-            from reasoning_lab.apple import ApplePolicy
-
-            workflow = DecisionAgent(
-                backend=choices["backend"], policy=ApplePolicy(), policy_name="apple"
-            )
-        elif reasoning == "agent":
-            workflow = DecisionAgent(backend=choices["backend"])
         validate_stress(noise, dropout, delay)
         changed, actor = MODES[mode]
         self.env = Crossing(
             changed=changed, crossing=actor, seed=seed, range_noise=noise, dropout=dropout
         )
-        self.gate = CommandGate(delay, supervisor)
+        self.gate = CommandGate(delay, supervisor) if choices["backend"] == "python" else None
         self.scan: list[tuple[float, float]] = []
         self.manual: tuple[float, float] | None = None
         self.intervention: str | None = None
@@ -369,21 +450,35 @@ class Episode:
             # Adjacent independent range errors differ with standard deviation sqrt(2) * sigma.
             tolerance = max(segmenter.noise_m, 3 * sqrt(2) * noise)
             segmenter = Segmenter(noise_m=tolerance)
-        self.agent = Navigator(
-            assemble(choices, segmenter),
-            Channel(
-                frame="sensor",
-                clock="sim",
-                capacity=2,
-                policy="fifo",
-                max_age_ns=50_000_000,
-                max_payload_bytes=8192,
-            ),
-            methods=choices,
+        channel = Channel(
+            frame="sensor",
+            clock="sim",
+            capacity=2,
+            policy="fifo",
+            max_age_ns=50_000_000,
+            max_payload_bytes=8192,
         )
-        self.agent.workflow = workflow
-        self.agent.model_policy = model_policy
-        self.agent.reasoning = reasoning
+        self.agent: Navigator | NativeNavigator
+        if choices["backend"] == "cpp":
+            self.agent = NativeNavigator(
+                choices, channel, segmenter, delay, safety, reasoning, model_policy
+            )
+        else:
+            self.agent = Navigator(assemble(choices, segmenter), channel, methods=choices)
+            self.agent.reasoning = reasoning
+            self.agent.model_policy = model_policy
+            if model_policy is not None:
+                self.agent.workflow = DecisionAgent(
+                    backend="python", policy=model_policy, policy_name=model_policy.provider
+                )
+            elif reasoning == "apple":
+                from reasoning_lab.apple import ApplePolicy
+
+                self.agent.workflow = DecisionAgent(
+                    backend="python", policy=ApplePolicy(), policy_name="apple"
+                )
+            elif reasoning == "agent":
+                self.agent.workflow = DecisionAgent(backend="python")
         self.frame: dict[str, Any] = {}
         self.mode = mode
         self.seed = seed
@@ -421,15 +516,19 @@ class Episode:
     def step(self) -> dict[str, Any]:
         start = time.perf_counter_ns()
         previous = self.frame.get("decision")
-        audit = self.gate.apply(
-            self.frame.get("stamp_ns", 0),
-            tuple(self.frame.get("action", (0.0, 0.0))),
-            self.scan,
-            manual=self.manual,
-            edited=self.edited,
-            initial=not self.frame,
-            veto=previous in ("brake", "hold", "yield", "relocalize", "arrived"),
-        )
+        if isinstance(self.agent, NativeNavigator):
+            audit = self.agent.command(self.manual, self.edited)
+        else:
+            assert self.gate is not None
+            audit = self.gate.apply(
+                self.frame.get("stamp_ns", 0),
+                tuple(self.frame.get("action", (0.0, 0.0))),
+                self.scan,
+                manual=self.manual,
+                edited=self.edited,
+                initial=not self.frame,
+                veto=previous in ("brake", "hold", "yield", "relocalize", "arrived"),
+            )
         self.manual = None
         self.edited = False
         filtered = time.perf_counter_ns()
@@ -437,12 +536,16 @@ class Episode:
             self.env.advance(*audit["velocity"])
         obs = self.env.sense()
         sensed = time.perf_counter_ns()
-        self.scan = obs.local_xy.tolist()
-        feedback = audit["reason"]
-        if feedback in ("accepted", "stationary", "legacy"):
-            feedback = "brake" if previous == "brake" else None
-        frame = self.agent.observe(obs, feedback)
-        frame["stages"]["Safety"] = (filtered - start) / 1e6
+        if isinstance(self.agent, NativeNavigator):
+            frame = self.agent.observe(obs)
+            frame["stages"]["Safety"] += (filtered - start) / 1e6
+        else:
+            self.scan = obs.local_xy.tolist()
+            feedback = audit["reason"]
+            if feedback in ("accepted", "stationary", "legacy"):
+                feedback = "brake" if previous == "brake" else None
+            frame = self.agent.observe(obs, feedback)
+            frame["stages"]["Safety"] = (filtered - start) / 1e6
         frame["stages"]["Physics + scan"] = (sensed - filtered) / 1e6
         frame["safety"] = audit
         frame["applied"] = audit["velocity"]
