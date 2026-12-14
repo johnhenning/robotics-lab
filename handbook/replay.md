@@ -108,6 +108,6 @@ and sensor previews private.
 | A frame link opens the wrong sample | Check the snapshot ID and pause before copying. A frame beyond the saved prefix resolves to its last sample. |
 | A comparison row is blank | The selected recording may lack that metric. Compare two runs of the same environment. |
 | No previews or 3D option appear | The server needs an installed preview library. A TUM point cloud also needs matching cloud files beside the video and metadata. |
-| A saved run cannot be opened | Confirm the recording still exists on this server. The library accepts up to 600 frames and 8,000,000 bytes per snapshot. |
+| A saved run cannot be opened | Confirm the recording still exists on this server. The library accepts up to 600 frames and 20,000,000 bytes per file. |
 
 Return to [Studio](studio.md) or the [handbook home](index.mdx).
