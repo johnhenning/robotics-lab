@@ -2,7 +2,27 @@
 
 Project depth, track objects and map occupancy.
 
-[All packages](index.md) · [Source at `9e59c75db2`](https://github.com/johnhenning/perception-lab/tree/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src)
+[All packages](index.md) · [Source at `149b3b5362`](https://github.com/johnhenning/perception-lab/tree/149b3b53624c205702194083a016dd883dcb514a/src)
+
+## `perception_lab.methods`
+
+Paired synthetic sweeps of two nearby planar object faces.
+
+### `methods`
+
+```python
+def methods() -> list[Method]: ...
+```
+
+[View source](https://github.com/johnhenning/perception-lab/blob/149b3b53624c205702194083a016dd883dcb514a/src/perception_lab/methods.py#L80)
+
+### `main`
+
+```python
+def main() -> None: ...
+```
+
+[View source](https://github.com/johnhenning/perception-lab/blob/149b3b53624c205702194083a016dd883dcb514a/src/perception_lab/methods.py#L92)
 
 ## `perception_lab.occupancy`
 
@@ -31,7 +51,7 @@ class OccupancyGrid:
     def occupied(self, threshold: float=0.7) -> list[tuple[float, float, float]]: ...
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/occupancy.py#L9)
+[View source](https://github.com/johnhenning/perception-lab/blob/149b3b53624c205702194083a016dd883dcb514a/src/perception_lab/occupancy.py#L9)
 
 ## `perception_lab.planar`
 
@@ -45,7 +65,7 @@ Find the nearest forward hit within the inclusive lateral bounds.
 def clearance(points: Iterable[Point], half_width: float) -> float | None: ...
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/planar.py#L10)
+[View source](https://github.com/johnhenning/perception-lab/blob/149b3b53624c205702194083a016dd883dcb514a/src/perception_lab/planar.py#L10)
 
 ## `perception_lab.rgbd`
 
@@ -64,7 +84,7 @@ class Intrinsics:
     cy: float
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/rgbd.py#L11)
+[View source](https://github.com/johnhenning/perception-lab/blob/149b3b53624c205702194083a016dd883dcb514a/src/perception_lab/rgbd.py#L11)
 
 ### `PointCloud`
 
@@ -78,7 +98,7 @@ class PointCloud:
     uv: NDArray[np.intp]
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/rgbd.py#L27)
+[View source](https://github.com/johnhenning/perception-lab/blob/149b3b53624c205702194083a016dd883dcb514a/src/perception_lab/rgbd.py#L27)
 
 ### `backproject`
 
@@ -96,7 +116,7 @@ def backproject(
 ) -> PointCloud: ...
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/rgbd.py#L35)
+[View source](https://github.com/johnhenning/perception-lab/blob/149b3b53624c205702194083a016dd883dcb514a/src/perception_lab/rgbd.py#L35)
 
 ## `perception_lab.segmentation`
 
@@ -114,7 +134,7 @@ class Cluster:
     hits: int
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/segmentation.py#L11)
+[View source](https://github.com/johnhenning/perception-lab/blob/149b3b53624c205702194083a016dd883dcb514a/src/perception_lab/segmentation.py#L11)
 
 ### `Segmenter`
 
@@ -136,7 +156,7 @@ class Segmenter:
     ) -> tuple[Cluster, ...]: ...
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/segmentation.py#L20)
+[View source](https://github.com/johnhenning/perception-lab/blob/149b3b53624c205702194083a016dd883dcb514a/src/perception_lab/segmentation.py#L20)
 
 ## `perception_lab.tracking`
 
@@ -158,7 +178,7 @@ class Track:
     def observed(self) -> bool: ...
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/tracking.py#L14)
+[View source](https://github.com/johnhenning/perception-lab/blob/149b3b53624c205702194083a016dd883dcb514a/src/perception_lab/tracking.py#L14)
 
 ### `ScanTracker`
 
@@ -185,4 +205,4 @@ class ScanTracker:
     ) -> tuple[Track, ...]: ...
 ```
 
-[View source](https://github.com/johnhenning/perception-lab/blob/9e59c75db2cbc5055a71871c912ad8e755dec0ab/src/perception_lab/tracking.py#L28)
+[View source](https://github.com/johnhenning/perception-lab/blob/149b3b53624c205702194083a016dd883dcb514a/src/perception_lab/tracking.py#L28)

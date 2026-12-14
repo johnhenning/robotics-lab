@@ -2,7 +2,7 @@
 
 Schedule callbacks and measure execution.
 
-[All packages](index.md) · [Source at `3f4e279c4e`](https://github.com/johnhenning/robotics-runtime/tree/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src)
+[All packages](index.md) · [Source at `8aaf031a0f`](https://github.com/johnhenning/robotics-runtime/tree/8aaf031a0f831bdfca576d964767365b0106bcd8/src)
 
 ## `robotics_runtime.batch`
 
@@ -18,7 +18,7 @@ class Context:
     def stop_requested(self) -> bool: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/batch.py#L14)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/8aaf031a0f831bdfca576d964767365b0106bcd8/src/robotics_runtime/batch.py#L14)
 
 ### `Job`
 
@@ -32,7 +32,7 @@ class Job:
     cancel: Event = field(default_factory=Event)
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/batch.py#L27)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/8aaf031a0f831bdfca576d964767365b0106bcd8/src/robotics_runtime/batch.py#L27)
 
 ### `Outcome`
 
@@ -48,7 +48,7 @@ class Outcome:
     error_type: str | None = None
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/batch.py#L36)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/8aaf031a0f831bdfca576d964767365b0106bcd8/src/robotics_runtime/batch.py#L36)
 
 ### `run_batch`
 
@@ -63,7 +63,27 @@ def run_batch(
 ) -> tuple[Outcome, ...]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/batch.py#L81)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/8aaf031a0f831bdfca576d964767365b0106bcd8/src/robotics_runtime/batch.py#L81)
+
+## `robotics_runtime.methods`
+
+Compare the native dispatcher on one synthetic, non-preemptive lane.
+
+### `methods`
+
+```python
+def methods() -> list[Method]: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-runtime/blob/8aaf031a0f831bdfca576d964767365b0106bcd8/src/robotics_runtime/methods.py#L75)
+
+### `main`
+
+```python
+def main() -> None: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-runtime/blob/8aaf031a0f831bdfca576d964767365b0106bcd8/src/robotics_runtime/methods.py#L89)
 
 ## `robotics_runtime.scheduler`
 
@@ -84,7 +104,7 @@ class Event(NamedTuple):
     overrun: bool
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/scheduler.py#L12)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/8aaf031a0f831bdfca576d964767365b0106bcd8/src/robotics_runtime/scheduler.py#L12)
 
 ### `Task`
 
@@ -101,7 +121,7 @@ class Task:
     phase_ns: int = 0
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/scheduler.py#L25)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/8aaf031a0f831bdfca576d964767365b0106bcd8/src/robotics_runtime/scheduler.py#L25)
 
 ### `run`
 
@@ -116,7 +136,7 @@ def run(
 ) -> list[Event]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/scheduler.py#L41)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/8aaf031a0f831bdfca576d964767365b0106bcd8/src/robotics_runtime/scheduler.py#L41)
 
 ### `replay`
 
@@ -131,7 +151,7 @@ def replay(
 ) -> list[Event]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/scheduler.py#L64)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/8aaf031a0f831bdfca576d964767365b0106bcd8/src/robotics_runtime/scheduler.py#L64)
 
 ## `robotics_runtime.telemetry`
 
@@ -148,7 +168,7 @@ class Distribution:
     maximum: int
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/telemetry.py#L11)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/8aaf031a0f831bdfca576d964767365b0106bcd8/src/robotics_runtime/telemetry.py#L11)
 
 ### `TaskReport`
 
@@ -166,7 +186,7 @@ class TaskReport:
     callback_ns: Distribution | None
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/telemetry.py#L19)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/8aaf031a0f831bdfca576d964767365b0106bcd8/src/robotics_runtime/telemetry.py#L19)
 
 ### `summarize`
 
@@ -176,4 +196,4 @@ Group one dispatch by task. The replay sentinel affects deadline scoring only.
 def summarize(events: Iterable[Event]) -> dict[int, TaskReport]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/telemetry.py#L44)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/8aaf031a0f831bdfca576d964767365b0106bcd8/src/robotics_runtime/telemetry.py#L44)

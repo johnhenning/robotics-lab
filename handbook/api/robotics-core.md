@@ -2,7 +2,41 @@
 
 Timestamp observations and transport messages.
 
-[All packages](index.md) · [Source at `74552bbdb0`](https://github.com/johnhenning/robotics-core/tree/74552bbdb04e20052bd4814557873ff081c6f3e2/src)
+[All packages](index.md) · [Source at `21690c4446`](https://github.com/johnhenning/robotics-core/tree/21690c4446b5eda665f9e5c306259e9a24169351/src)
+
+## `robotics_core.methods`
+
+Evaluate synchronization policies for delayed position samples on a shared clock.
+
+### `synchronize`
+
+Query a sorted, already available sample window at a requested timestamp.
+
+```python
+def synchronize(
+    mode: str,
+    target_ns: int,
+    samples: list[tuple[Stamp, float]],
+) -> float | None: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-core/blob/21690c4446b5eda665f9e5c306259e9a24169351/src/robotics_core/methods.py#L14)
+
+### `methods`
+
+```python
+def methods() -> list[Method]: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-core/blob/21690c4446b5eda665f9e5c306259e9a24169351/src/robotics_core/methods.py#L70)
+
+### `main`
+
+```python
+def main() -> None: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-core/blob/21690c4446b5eda665f9e5c306259e9a24169351/src/robotics_core/methods.py#L80)
 
 ## `robotics_core.timing`
 
@@ -20,7 +54,7 @@ class Stamp:
     def usable(self, now_ns: int, clock: str, max_age_ns: int) -> bool: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-core/blob/74552bbdb04e20052bd4814557873ff081c6f3e2/src/robotics_core/timing.py#L12)
+[View source](https://github.com/johnhenning/robotics-core/blob/21690c4446b5eda665f9e5c306259e9a24169351/src/robotics_core/timing.py#L12)
 
 ## `robotics_core.transport`
 
@@ -36,7 +70,7 @@ class Message:
     payload: bytes
 ```
 
-[View source](https://github.com/johnhenning/robotics-core/blob/74552bbdb04e20052bd4814557873ff081c6f3e2/src/robotics_core/transport.py#L19)
+[View source](https://github.com/johnhenning/robotics-core/blob/21690c4446b5eda665f9e5c306259e9a24169351/src/robotics_core/transport.py#L19)
 
 ### `Channel`
 
@@ -61,4 +95,4 @@ class Channel:
     def close(self) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-core/blob/74552bbdb04e20052bd4814557873ff081c6f3e2/src/robotics_core/transport.py#L32)
+[View source](https://github.com/johnhenning/robotics-core/blob/21690c4446b5eda665f9e5c306259e9a24169351/src/robotics_core/transport.py#L32)

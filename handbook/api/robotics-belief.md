@@ -2,7 +2,7 @@
 
 Propagate uncertainty and correct state estimates.
 
-[All packages](index.md) · [Source at `4c61cb3622`](https://github.com/johnhenning/robotics-belief/tree/4c61cb362270feff5fcba4529f592a8dfd5c0ca0/src)
+[All packages](index.md) · [Source at `4cc97cf405`](https://github.com/johnhenning/robotics-belief/tree/4cc97cf40514a2cc4115e756a4f45caf313c430c/src)
 
 ## `robotics_belief.diagnostics`
 
@@ -23,7 +23,7 @@ def nees(
 ) -> float: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-belief/blob/4c61cb362270feff5fcba4529f592a8dfd5c0ca0/src/robotics_belief/diagnostics.py#L23)
+[View source](https://github.com/johnhenning/robotics-belief/blob/4cc97cf40514a2cc4115e756a4f45caf313c430c/src/robotics_belief/diagnostics.py#L23)
 
 ### `nis`
 
@@ -39,7 +39,7 @@ def nis(
 ) -> float: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-belief/blob/4c61cb362270feff5fcba4529f592a8dfd5c0ca0/src/robotics_belief/diagnostics.py#L38)
+[View source](https://github.com/johnhenning/robotics-belief/blob/4cc97cf40514a2cc4115e756a4f45caf313c430c/src/robotics_belief/diagnostics.py#L38)
 
 ### `observability_rank`
 
@@ -49,7 +49,7 @@ Numerical rank of the discrete LTI observability matrix over n steps.
 def observability_rank(transition: ArrayLike, measurement: ArrayLike) -> int: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-belief/blob/4c61cb362270feff5fcba4529f592a8dfd5c0ca0/src/robotics_belief/diagnostics.py#L58)
+[View source](https://github.com/johnhenning/robotics-belief/blob/4cc97cf40514a2cc4115e756a4f45caf313c430c/src/robotics_belief/diagnostics.py#L58)
 
 ## `robotics_belief.ekf`
 
@@ -70,7 +70,7 @@ def ekf_predict(
 ) -> Gaussian: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-belief/blob/4c61cb362270feff5fcba4529f592a8dfd5c0ca0/src/robotics_belief/ekf.py#L21)
+[View source](https://github.com/johnhenning/robotics-belief/blob/4cc97cf40514a2cc4115e756a4f45caf313c430c/src/robotics_belief/ekf.py#L21)
 
 ### `ekf_update`
 
@@ -87,7 +87,7 @@ def ekf_update(
 ) -> Gaussian: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-belief/blob/4c61cb362270feff5fcba4529f592a8dfd5c0ca0/src/robotics_belief/ekf.py#L37)
+[View source](https://github.com/johnhenning/robotics-belief/blob/4cc97cf40514a2cc4115e756a4f45caf313c430c/src/robotics_belief/ekf.py#L37)
 
 ## `robotics_belief.gaussian`
 
@@ -139,7 +139,7 @@ class Gaussian:
     ) -> 'Gaussian': ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-belief/blob/4c61cb362270feff5fcba4529f592a8dfd5c0ca0/src/robotics_belief/gaussian.py#L14)
+[View source](https://github.com/johnhenning/robotics-belief/blob/4cc97cf40514a2cc4115e756a4f45caf313c430c/src/robotics_belief/gaussian.py#L14)
 
 ### `project_point`
 
@@ -153,7 +153,7 @@ def project_point(
 ) -> Gaussian: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-belief/blob/4c61cb362270feff5fcba4529f592a8dfd5c0ca0/src/robotics_belief/gaussian.py#L98)
+[View source](https://github.com/johnhenning/robotics-belief/blob/4cc97cf40514a2cc4115e756a4f45caf313c430c/src/robotics_belief/gaussian.py#L98)
 
 ### `predict_velocity`
 
@@ -167,7 +167,27 @@ def predict_velocity(
 ) -> Gaussian: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-belief/blob/4c61cb362270feff5fcba4529f592a8dfd5c0ca0/src/robotics_belief/gaussian.py#L113)
+[View source](https://github.com/johnhenning/robotics-belief/blob/4cc97cf40514a2cc4115e756a4f45caf313c430c/src/robotics_belief/gaussian.py#L113)
+
+## `robotics_belief.methods`
+
+Compare raw observations, causal filtering and offline smoothing in planar motion.
+
+### `methods`
+
+```python
+def methods() -> list[Method]: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-belief/blob/4cc97cf40514a2cc4115e756a4f45caf313c430c/src/robotics_belief/methods.py#L80)
+
+### `main`
+
+```python
+def main() -> None: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-belief/blob/4cc97cf40514a2cc4115e756a4f45caf313c430c/src/robotics_belief/methods.py#L88)
 
 ## `robotics_belief.smoothing`
 
@@ -185,4 +205,4 @@ def rts_smooth(
 ) -> tuple[Gaussian, ...]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-belief/blob/4c61cb362270feff5fcba4529f592a8dfd5c0ca0/src/robotics_belief/smoothing.py#L13)
+[View source](https://github.com/johnhenning/robotics-belief/blob/4cc97cf40514a2cc4115e756a4f45caf313c430c/src/robotics_belief/smoothing.py#L13)

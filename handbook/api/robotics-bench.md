@@ -2,7 +2,7 @@
 
 Manage datasets and compare deadline measurements.
 
-[All packages](index.md) · [Source at `a6f6dbed71`](https://github.com/johnhenning/robotics-bench/tree/a6f6dbed7112fd399e9cc245184d448446eee22a/src)
+[All packages](index.md) · [Source at `f80834e22d`](https://github.com/johnhenning/robotics-bench/tree/f80834e22db899d80cdf10bb36906c3472dde4c1/src)
 
 ## `robotics_bench.datasets`
 
@@ -34,7 +34,7 @@ class Archive:
     ) -> Path: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-bench/blob/a6f6dbed7112fd399e9cc245184d448446eee22a/src/robotics_bench/datasets.py#L21)
+[View source](https://github.com/johnhenning/robotics-bench/blob/f80834e22db899d80cdf10bb36906c3472dde4c1/src/robotics_bench/datasets.py#L21)
 
 ### `load`
 
@@ -42,7 +42,7 @@ class Archive:
 def load(path: Path) -> dict[str, Archive]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-bench/blob/a6f6dbed7112fd399e9cc245184d448446eee22a/src/robotics_bench/datasets.py#L118)
+[View source](https://github.com/johnhenning/robotics-bench/blob/f80834e22db899d80cdf10bb36906c3472dde4c1/src/robotics_bench/datasets.py#L118)
 
 ### `main`
 
@@ -50,7 +50,27 @@ def load(path: Path) -> dict[str, Archive]: ...
 def main() -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-bench/blob/a6f6dbed7112fd399e9cc245184d448446eee22a/src/robotics_bench/datasets.py#L144)
+[View source](https://github.com/johnhenning/robotics-bench/blob/f80834e22db899d80cdf10bb36906c3472dde4c1/src/robotics_bench/datasets.py#L144)
+
+## `robotics_bench.methods`
+
+Compare queue policies on the same synthetic bursty sensor stream.
+
+### `methods`
+
+```python
+def methods() -> list[Method]: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-bench/blob/f80834e22db899d80cdf10bb36906c3472dde4c1/src/robotics_bench/methods.py#L62)
+
+### `main`
+
+```python
+def main() -> None: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-bench/blob/f80834e22db899d80cdf10bb36906c3472dde4c1/src/robotics_bench/methods.py#L74)
 
 ## `robotics_bench.timing`
 
@@ -64,7 +84,7 @@ Ordered release, start, completion in seconds. Deadline is next release, exclusi
 def summarize(rows: Iterable[tuple[float, float, float]]) -> dict[str, float]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-bench/blob/a6f6dbed7112fd399e9cc245184d448446eee22a/src/robotics_bench/timing.py#L15)
+[View source](https://github.com/johnhenning/robotics-bench/blob/f80834e22db899d80cdf10bb36906c3472dde4c1/src/robotics_bench/timing.py#L15)
 
 ### `read_slam`
 
@@ -72,7 +92,7 @@ def summarize(rows: Iterable[tuple[float, float, float]]) -> dict[str, float]: .
 def read_slam(path: Path) -> dict[str, float]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-bench/blob/a6f6dbed7112fd399e9cc245184d448446eee22a/src/robotics_bench/timing.py#L49)
+[View source](https://github.com/johnhenning/robotics-bench/blob/f80834e22db899d80cdf10bb36906c3472dde4c1/src/robotics_bench/timing.py#L49)
 
 ### `deadlines`
 
@@ -85,7 +105,7 @@ def deadlines(
 ) -> dict[str, int]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-bench/blob/a6f6dbed7112fd399e9cc245184d448446eee22a/src/robotics_bench/timing.py#L57)
+[View source](https://github.com/johnhenning/robotics-bench/blob/f80834e22db899d80cdf10bb36906c3472dde4c1/src/robotics_bench/timing.py#L57)
 
 ## `robotics_bench.trace_tail`
 
@@ -99,7 +119,7 @@ Return every miss/overrun, or the top N smallest deadline margins across all tic
 def analyze(path: Path, *, top: int | None=None) -> Row: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-bench/blob/a6f6dbed7112fd399e9cc245184d448446eee22a/src/robotics_bench/trace_tail.py#L75)
+[View source](https://github.com/johnhenning/robotics-bench/blob/f80834e22db899d80cdf10bb36906c3472dde4c1/src/robotics_bench/trace_tail.py#L75)
 
 ### `main`
 
@@ -107,7 +127,7 @@ def analyze(path: Path, *, top: int | None=None) -> Row: ...
 def main() -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-bench/blob/a6f6dbed7112fd399e9cc245184d448446eee22a/src/robotics_bench/trace_tail.py#L104)
+[View source](https://github.com/johnhenning/robotics-bench/blob/f80834e22db899d80cdf10bb36906c3472dde4c1/src/robotics_bench/trace_tail.py#L104)
 
 ## `robotics_bench.tracking`
 
@@ -121,7 +141,7 @@ Validate navigation trials and export only a fixed set of scalar fields.
 def summarize(path: Path) -> dict[str, Any]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-bench/blob/a6f6dbed7112fd399e9cc245184d448446eee22a/src/robotics_bench/tracking.py#L19)
+[View source](https://github.com/johnhenning/robotics-bench/blob/f80834e22db899d80cdf10bb36906c3472dde4c1/src/robotics_bench/tracking.py#L19)
 
 ### `load_trial`
 
@@ -131,7 +151,7 @@ Validate and identify the same input bytes used for detailed trace inspection.
 def load_trial(path: Path) -> tuple[dict[str, Any], dict[str, Any]]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-bench/blob/a6f6dbed7112fd399e9cc245184d448446eee22a/src/robotics_bench/tracking.py#L24)
+[View source](https://github.com/johnhenning/robotics-bench/blob/f80834e22db899d80cdf10bb36906c3472dde4c1/src/robotics_bench/tracking.py#L24)
 
 ### `export`
 
@@ -145,7 +165,7 @@ def export(
 ) -> Path: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-bench/blob/a6f6dbed7112fd399e9cc245184d448446eee22a/src/robotics_bench/tracking.py#L96)
+[View source](https://github.com/johnhenning/robotics-bench/blob/f80834e22db899d80cdf10bb36906c3472dde4c1/src/robotics_bench/tracking.py#L96)
 
 ### `main`
 
@@ -153,4 +173,4 @@ def export(
 def main() -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-bench/blob/a6f6dbed7112fd399e9cc245184d448446eee22a/src/robotics_bench/tracking.py#L128)
+[View source](https://github.com/johnhenning/robotics-bench/blob/f80834e22db899d80cdf10bb36906c3472dde4c1/src/robotics_bench/tracking.py#L128)

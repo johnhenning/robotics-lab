@@ -2,7 +2,44 @@
 
 Record geometry and serve interactive simulations.
 
-[All packages](index.md) · [Source at `8a269d0506`](https://github.com/johnhenning/robotics-viz/tree/8a269d0506767f2242b020547ab8f1526d3ba69c/src)
+[All packages](index.md) · [Source at `1f2e1e7bf0`](https://github.com/johnhenning/robotics-viz/tree/1f2e1e7bf0cfca0a974a33810357afcf6893cde6/src)
+
+## `robotics_viz.experiments`
+
+Bounded simulation-only comparisons of methods supplied by the application.
+
+### `Experiments`
+
+Keep benchmark work separate from live commands and recorded episodes.
+
+```python
+class Experiments:
+    def __init__(self, packages: Mapping[str, Iterable[Method]]) -> None: ...
+    def catalog(self) -> dict[str, Any]: ...
+    def compare(self, request: dict[str, Any]) -> dict[str, Any]: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-viz/blob/1f2e1e7bf0cfca0a974a33810357afcf6893cde6/src/robotics_viz/experiments.py#L10)
+
+## `robotics_viz.methods`
+
+Compare timed 3D polyline simplification at a fixed rendering budget.
+
+### `methods`
+
+```python
+def methods() -> list[Method]: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-viz/blob/1f2e1e7bf0cfca0a974a33810357afcf6893cde6/src/robotics_viz/methods.py#L87)
+
+### `main`
+
+```python
+def main() -> None: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-viz/blob/1f2e1e7bf0cfca0a974a33810357afcf6893cde6/src/robotics_viz/methods.py#L101)
 
 ## `robotics_viz.recording`
 
@@ -61,7 +98,7 @@ class Recording:
     def scalar(self, name: str, value: float) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/8a269d0506767f2242b020547ab8f1526d3ba69c/src/robotics_viz/recording.py#L13)
+[View source](https://github.com/johnhenning/robotics-viz/blob/1f2e1e7bf0cfca0a974a33810357afcf6893cde6/src/robotics_viz/recording.py#L13)
 
 ### `record`
 
@@ -71,7 +108,7 @@ Never overwrite another trial. Disconnect even on a policy exception.
 def record(path: Path) -> Generator[Recording, None, None]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/8a269d0506767f2242b020547ab8f1526d3ba69c/src/robotics_viz/recording.py#L99)
+[View source](https://github.com/johnhenning/robotics-viz/blob/1f2e1e7bf0cfca0a974a33810357afcf6893cde6/src/robotics_viz/recording.py#L99)
 
 ## `robotics_viz.studio`
 
@@ -85,7 +122,7 @@ class Episode(Protocol):
     def close(self) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/8a269d0506767f2242b020547ab8f1526d3ba69c/src/robotics_viz/studio.py#L28)
+[View source](https://github.com/johnhenning/robotics-viz/blob/1f2e1e7bf0cfca0a974a33810357afcf6893cde6/src/robotics_viz/studio.py#L30)
 
 ### `encode`
 
@@ -93,7 +130,7 @@ class Episode(Protocol):
 def encode(obj: object) -> bytes: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/8a269d0506767f2242b020547ab8f1526d3ba69c/src/robotics_viz/studio.py#L33)
+[View source](https://github.com/johnhenning/robotics-viz/blob/1f2e1e7bf0cfca0a974a33810357afcf6893cde6/src/robotics_viz/studio.py#L35)
 
 ### `Library`
 
@@ -114,7 +151,7 @@ class Library:
     ) -> Record: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/8a269d0506767f2242b020547ab8f1526d3ba69c/src/robotics_viz/studio.py#L37)
+[View source](https://github.com/johnhenning/robotics-viz/blob/1f2e1e7bf0cfca0a974a33810357afcf6893cde6/src/robotics_viz/studio.py#L39)
 
 ### `Session`
 
@@ -142,7 +179,7 @@ class Session:
     def clock(self) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/8a269d0506767f2242b020547ab8f1526d3ba69c/src/robotics_viz/studio.py#L109)
+[View source](https://github.com/johnhenning/robotics-viz/blob/1f2e1e7bf0cfca0a974a33810357afcf6893cde6/src/robotics_viz/studio.py#L111)
 
 ### `server`
 
@@ -154,10 +191,11 @@ def server(
     origin: str='',
     login: str='',
     previews: Path | None=None,
+    experiments: Experiments | None=None,
 ) -> ThreadingHTTPServer: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/8a269d0506767f2242b020547ab8f1526d3ba69c/src/robotics_viz/studio.py#L333)
+[View source](https://github.com/johnhenning/robotics-viz/blob/1f2e1e7bf0cfca0a974a33810357afcf6893cde6/src/robotics_viz/studio.py#L335)
 
 ### `serve`
 
@@ -172,10 +210,11 @@ def serve(
     targets: dict[str, Target] | None=None,
     previews: Path | None=None,
     policies: list[str] | None=None,
+    experiments: Experiments | None=None,
 ) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/8a269d0506767f2242b020547ab8f1526d3ba69c/src/robotics_viz/studio.py#L557)
+[View source](https://github.com/johnhenning/robotics-viz/blob/1f2e1e7bf0cfca0a974a33810357afcf6893cde6/src/robotics_viz/studio.py#L571)
 
 ## `robotics_viz.uncertainty`
 
@@ -195,7 +234,7 @@ def ellipse_lines(
 ) -> np.ndarray: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/8a269d0506767f2242b020547ab8f1526d3ba69c/src/robotics_viz/uncertainty.py#L37)
+[View source](https://github.com/johnhenning/robotics-viz/blob/1f2e1e7bf0cfca0a974a33810357afcf6893cde6/src/robotics_viz/uncertainty.py#L37)
 
 ### `heading_lines`
 
@@ -212,4 +251,4 @@ def heading_lines(
 ) -> np.ndarray: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/8a269d0506767f2242b020547ab8f1526d3ba69c/src/robotics_viz/uncertainty.py#L69)
+[View source](https://github.com/johnhenning/robotics-viz/blob/1f2e1e7bf0cfca0a974a33810357afcf6893cde6/src/robotics_viz/uncertainty.py#L69)
