@@ -11,7 +11,7 @@ uv run --project robotics-lab --locked --isolated \
   --with ./robotics-core/native --with ./robotics-runtime --with ./robotics-core \
   --with ./robotics-sim --with ./robotics-belief --with ./perception-lab \
   --with ./prediction-lab --with ./reasoning-lab --with ./control-lab \
-  --with ./motion-planning-lab \
+  --with ./motion-planning-lab --with-editable ./robotics-safety \
   python robotics-lab/examples/navigation.py robotics-lab/reports/tutorial-navigation \
   --modes original changed traffic crossing --seeds 41 \
   --guidance interactive --pass-memory

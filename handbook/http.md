@@ -46,6 +46,25 @@ Use a recording when you need every saved frame.
 | `running`, `speed`, `error` | Clock active, pacing multiplier and worker failure flag. |
 | `frame` | Latest sample including episode `run_id`, elapsed seconds `t` and optional terminal outcome `done`. |
 
+## Warehouse decision fields
+
+`supervision` announces support on the local Mac mini warehouse. On that
+target the options include `safety` (`supervised` or `legacy`) and `reasoning`
+(`baseline` or `agent`). Agent mode requires supervision. Omit both keys
+for Testbench and body tasks. Remote execution does not accept model names
+or prompts. The optional Apple model runs only in offline CLI episodes.
+
+| Frame field | Time and meaning |
+|---|---|
+| `safety.source`, `request`, `age_ns` | Source, XY request in m/s after queue or override, and command age at application in simulation nanoseconds |
+| `safety.velocity`, `reason`, `gap_m` | Applied XY velocity for the just-finished interval, filter reason and estimated local travel gap in metres when available |
+| `safety.requested_mps`, `target_mps` | Magnitudes before and after the filter |
+| `agent` | Current high-level action, tool results, options, estimated evidence, feedback and policy. Null for baseline reasoning. |
+| `action` | Current controller proposal for a future interval. The applied command is recorded separately in `applied`. |
+
+Older recordings can omit these fields. An audit with `mode: legacy` identifies
+an unfiltered final command. See the [decision workflow](planner.md#run-a-supervised-agent).
+
 ## Read recordings and sensor data
 
 `GET /api/recordings` returns an array of metadata objects, newest first.
@@ -111,8 +130,8 @@ within a process. Other clients can still change the same episode.
 | `start`, `pause` | Start or resume a healthy unfinished episode, or pause the clock. |
 | `step` | Advance one tick while paused. |
 | `speed` | Set numeric `speed` to 0.25, 0.5, 1 or 2. |
-| `reset` | Supply `mode` and integer `seed` from 0 to 999999. Optional `target` and `options` default to current values. Copy the full options object before editing. Returns a fresh paused episode with its first sample. |
-| `intervene` | A paused local warehouse accepts `command` and advances one tick. Velocity overrides are `east`, `west`, `northward`, `southward`, `stop`. Agent edits are `spawn`, `remove`. Pallet edits are `clear`, `north`, `south`, `center`, `seeded`. |
+| `reset` | Supply `mode` and integer `seed` from 0 to 999999. Optional `target` and `options` default to current values. For the same target and mode, copy its options before editing. Omit local workflow keys when changing to a body task or Testbench. Returns a fresh paused episode with its first sample. |
+| `intervene` | A paused local warehouse accepts `command` and advances one tick. Manual requests remain subject to the selected safety mode. Velocity overrides are `east`, `west`, `northward`, `southward`, `stop`. Agent edits are `spawn`, `remove`. Pallet edits are `clear`, `north`, `south`, `center`, `seeded`. |
 | `save` | Save a snapshot and return metadata. Other successful commands return the updated state. |
 
 See [Studio controls](studio.md) for worker and environment restrictions.

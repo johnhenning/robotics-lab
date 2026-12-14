@@ -14,7 +14,8 @@ RoboLab is a group of sibling Git repositories. The integration point is [roboti
 | [robotics-belief](https://github.com/johnhenning/robotics-belief) | `src/robotics_belief/ekf.py`, `smoothing.py` | Probabilistic state updates |
 | [perception-lab](https://github.com/johnhenning/perception-lab) | `src/perception_lab/segmentation.py`, `tracking.py` | Scan tracks, grid updates, depth projection |
 | [prediction-lab](https://github.com/johnhenning/prediction-lab) | `src/prediction_lab/history.py`, `risk.py`, `metrics.py` | Forecasts, closest approach and risk |
-| [reasoning-lab](https://github.com/johnhenning/reasoning-lab) | `src/reasoning_lab/behavior.py` | Task transitions and recovery |
+| [reasoning-lab](https://github.com/johnhenning/reasoning-lab) | `src/reasoning_lab/behavior.py`, `agent.py`, `apple.py` | Task recovery, decision tools and optional offline inference |
+| `robotics-safety` (private) | `src/robotics_safety/planar.py`, `constraints.py` | Limit simulated planar motion using local scans and command age |
 | [motion-planning-lab](https://github.com/johnhenning/motion-planning-lab) | `src/motion_planning_lab/grid.py`, `clearance.py` | Grid search and route feasibility |
 | [control-lab](https://github.com/johnhenning/control-lab) | `src/control_lab/drive.py`, `tracking.py` | Feedback laws and differential drive |
 | [robotics-bench](https://github.com/johnhenning/robotics-bench) | `src/robotics_bench/datasets.py`, `timing.py` | Dataset validation, scoring and export |
@@ -25,7 +26,7 @@ RoboLab is a group of sibling Git repositories. The integration point is [roboti
 1. `Episode.step` advances the previous command through the delay queue, then calls `Crossing.sense`. Tick zero has no prior motion.
 2. `Navigator.observe` stamps a scan, sends little-endian float32 XY coordinates through a bounded channel and verifies the sequence. The sample carries simulation nanoseconds. Host latency is measured separately.
 3. Estimated displacement propagates the pose. A correction uses observed walls near the rectangular map prior. This fixed-heading cart maps local metres to world metres by translation. For arbitrary yaw, rotate first. The [RGB-D odometry exercise](estimation.md) operates in its own camera frames.
-4. The tracker and forecaster provide estimated objects to a local planner. A controller converts a waypoint to a bounded velocity. That command applies to a later interval.
+4. The tracker and forecaster provide estimated objects to a local planner. The optional [decision agent](planner.md#run-a-supervised-agent) can hold or accept a detour. A controller converts a waypoint to a bounded velocity request. After delay and overrides, the supervisor checks the latest local scan before the simulator advances.
 5. Only after observation and action does the episode query `reference()` for scoring. Keep `cart`, `actor`, `box`, true clearance, contact and pose error out of extensions. During replay, explicitly select observation fields. The logged scan is downsampled and transformed, so it cannot reconstruct every raw return.
 
 ## Perception and prediction
