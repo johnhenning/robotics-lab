@@ -2,7 +2,7 @@
 
 Record geometry and serve interactive simulations.
 
-[All packages](index.md) · [Source at `439e771acc`](https://github.com/johnhenning/robotics-viz/tree/439e771acc8b2185dec58de0e4c175d837469664/src)
+[All packages](index.md) · [Source at `80ed708afe`](https://github.com/johnhenning/robotics-viz/tree/80ed708afef4572f40fbf22639c92e3265a83cd9/src)
 
 ## `robotics_viz`
 
@@ -61,7 +61,7 @@ class Recording:
     def scalar(self, name: str, value: float) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/439e771acc8b2185dec58de0e4c175d837469664/src/robotics_viz/__init__.py#L13)
+[View source](https://github.com/johnhenning/robotics-viz/blob/80ed708afef4572f40fbf22639c92e3265a83cd9/src/robotics_viz/__init__.py#L13)
 
 ### `record`
 
@@ -71,7 +71,7 @@ Never overwrite another trial. Disconnect even on a policy exception.
 def record(path: Path) -> Generator[Recording, None, None]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/439e771acc8b2185dec58de0e4c175d837469664/src/robotics_viz/__init__.py#L98)
+[View source](https://github.com/johnhenning/robotics-viz/blob/80ed708afef4572f40fbf22639c92e3265a83cd9/src/robotics_viz/__init__.py#L99)
 
 ## `robotics_viz.studio`
 
@@ -85,7 +85,7 @@ class Episode(Protocol):
     def close(self) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/439e771acc8b2185dec58de0e4c175d837469664/src/robotics_viz/studio.py#L28)
+[View source](https://github.com/johnhenning/robotics-viz/blob/80ed708afef4572f40fbf22639c92e3265a83cd9/src/robotics_viz/studio.py#L28)
 
 ### `encode`
 
@@ -93,7 +93,7 @@ class Episode(Protocol):
 def encode(obj: object) -> bytes: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/439e771acc8b2185dec58de0e4c175d837469664/src/robotics_viz/studio.py#L33)
+[View source](https://github.com/johnhenning/robotics-viz/blob/80ed708afef4572f40fbf22639c92e3265a83cd9/src/robotics_viz/studio.py#L33)
 
 ### `Library`
 
@@ -114,7 +114,7 @@ class Library:
     ) -> Record: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/439e771acc8b2185dec58de0e4c175d837469664/src/robotics_viz/studio.py#L37)
+[View source](https://github.com/johnhenning/robotics-viz/blob/80ed708afef4572f40fbf22639c92e3265a83cd9/src/robotics_viz/studio.py#L37)
 
 ### `Session`
 
@@ -142,7 +142,7 @@ class Session:
     def clock(self) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/439e771acc8b2185dec58de0e4c175d837469664/src/robotics_viz/studio.py#L109)
+[View source](https://github.com/johnhenning/robotics-viz/blob/80ed708afef4572f40fbf22639c92e3265a83cd9/src/robotics_viz/studio.py#L109)
 
 ### `server`
 
@@ -157,7 +157,7 @@ def server(
 ) -> ThreadingHTTPServer: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/439e771acc8b2185dec58de0e4c175d837469664/src/robotics_viz/studio.py#L333)
+[View source](https://github.com/johnhenning/robotics-viz/blob/80ed708afef4572f40fbf22639c92e3265a83cd9/src/robotics_viz/studio.py#L333)
 
 ### `serve`
 
@@ -175,7 +175,7 @@ def serve(
 ) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/439e771acc8b2185dec58de0e4c175d837469664/src/robotics_viz/studio.py#L557)
+[View source](https://github.com/johnhenning/robotics-viz/blob/80ed708afef4572f40fbf22639c92e3265a83cd9/src/robotics_viz/studio.py#L557)
 
 ## `robotics_viz.uncertainty`
 
@@ -195,7 +195,7 @@ def ellipse_lines(
 ) -> np.ndarray: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/439e771acc8b2185dec58de0e4c175d837469664/src/robotics_viz/uncertainty.py#L37)
+[View source](https://github.com/johnhenning/robotics-viz/blob/80ed708afef4572f40fbf22639c92e3265a83cd9/src/robotics_viz/uncertainty.py#L37)
 
 ### `heading_lines`
 
@@ -212,4 +212,4 @@ def heading_lines(
 ) -> np.ndarray: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-viz/blob/439e771acc8b2185dec58de0e4c175d837469664/src/robotics_viz/uncertainty.py#L69)
+[View source](https://github.com/johnhenning/robotics-viz/blob/80ed708afef4572f40fbf22639c92e3265a83cd9/src/robotics_viz/uncertainty.py#L69)

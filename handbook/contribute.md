@@ -4,7 +4,7 @@
 
 Start with a clean topic branch or a separate Git worktree in the owning repository. Preserve the existing implementation as a baseline. Define the frame, clock, shape, units, failure behavior and configuration before connecting another repository. Publish the dependency first, then the integration and examples.
 
-From that Python package's root run the checks in its CI workflow. For `robotics-lab` use Python 3.12 and uv.
+From that Python package's root run the checks in its CI workflow. For `robotics-lab` use Python 3.14 and uv.
 
 ```sh
 uv sync --locked

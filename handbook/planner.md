@@ -14,7 +14,7 @@ sh robotics-lab/run-navigation.sh reports/after --modes crossing \
 ```
 
 ```sh
-uv run --no-project --python 3.12 python - <<'PY'
+uv run --no-project --python 3.14 python - <<'PY'
 import json
 from pathlib import Path
 for seed in (925, 932):
@@ -110,3 +110,9 @@ sh robotics-lab/run-navigation.sh reports/faults --modes crossing \
 Here range noise has a 3 cm standard deviation. Each beam has a 25% loss probability. Three additional command ticks add 100 ms, so the first request appears in `applied` at tick 4. Compare `action` with `applied` before attributing a contact to the current planner request.
 
 With default sensors, pass memory reached four goals on these seeds. With all three faults, seeds 503, 925 and 932 made contact with either planner variant. These targeted regression cases do not estimate safety or general success rates. See [the full stress matrix](https://github.com/johnhenning/robotics-lab/blob/main/docs/STRESS.md).
+
+### Compare scan segmentation
+
+Repeat the fault command above with a new output path and `--calibrated-segmenter`. The experimental variant uses the configured range noise to set the tolerance between adjacent returns. It keeps a 2 cm floor. At 3 cm sensor noise the tolerance rises to about 12.7 cm, which can also merge nearby objects.
+
+On seeds 1200–1215 with the combined faults, interactive guidance, pass memory and the baseline controller, default segmentation reached nine goals with four contacts and three timeouts. The calibrated variant reached all 16 goals. Keep both variants when testing other sensor models.
