@@ -25,12 +25,21 @@ from robotics_sim.crossing import GOAL, HZ, LENGTH, PRIOR, START, WALL, Crossing
 
 from robotics_lab.navigation import Object, Planner, Route, limit
 
+TIMEOUT_TICKS = HZ * 18
 MODES = {
     "crossing": (True, True),
     "changed": (True, False),
     "original": (False, False),
     "traffic": (False, True),
 }
+
+
+def validate_stress(noise: float, dropout: float, delay: int) -> None:
+    for name, value in (("noise", noise), ("dropout", dropout)):
+        if type(value) not in (int, float) or not 0 <= value <= 1:
+            raise ValueError(f"{name} must be a number in [0, 1]")
+    if type(delay) is not int or not 0 <= delay <= TIMEOUT_TICKS:
+        raise ValueError(f"delay must be an integer in [0, {TIMEOUT_TICKS}]")
 
 
 class Navigator:
@@ -43,7 +52,7 @@ class Navigator:
         self.goal = GOAL
         self.speed_cap = 1.05
         self.grid = OccupancyGrid()
-        self.task = NavigationTask(["goal"], max_recovery_ticks=HZ * 18 + 1)
+        self.task = NavigationTask(["goal"], max_recovery_ticks=TIMEOUT_TICKS + 1)
         self.controller = "baseline"
         self.guidance = "local"
         self.threat_id: int | None = None
@@ -267,6 +276,7 @@ class Episode:
         obstacle: str = "scenario",
         pass_memory: bool = False,
     ) -> None:
+        validate_stress(noise, dropout, delay)
         changed, actor = MODES[mode]
         self.env = Crossing(
             changed=changed, crossing=actor, seed=seed, range_noise=noise, dropout=dropout
@@ -344,7 +354,7 @@ class Episode:
             else (
                 "goal"
                 if frame["decision"] == "arrived"
-                else ("timeout" if frame["tick"] >= HZ * 18 else None)
+                else ("timeout" if frame["tick"] >= TIMEOUT_TICKS else None)
             )
         )
         frame.update(
@@ -375,6 +385,9 @@ def trial(
     obstacle: str = "scenario",
     spin_ns: int = 0,
     pass_memory: bool = False,
+    noise: float = 0.006,
+    dropout: float = 0.0,
+    delay: int = 0,
 ) -> dict[str, Any]:
     if guidance not in ("local", "interactive") or controller not in (
         "baseline",
@@ -386,7 +399,15 @@ def trial(
         raise ValueError("Unknown planner or controller")
     if spin_ns and not paced:
         raise ValueError("Spin requires paced execution")
-    episode = Episode(mode, seed, obstacle=obstacle, pass_memory=pass_memory)
+    episode = Episode(
+        mode,
+        seed,
+        obstacle=obstacle,
+        pass_memory=pass_memory,
+        noise=noise,
+        dropout=dropout,
+        delay=delay,
+    )
     episode.agent.guidance = guidance
     episode.agent.controller = controller
     frames = []
@@ -402,7 +423,7 @@ def trial(
             from robotics_runtime.telemetry import summarize
 
             events = run(
-                [Task(33333333, HZ * 18 + 1, update, budget_ns=15_000_000)], spin_ns=spin_ns
+                [Task(33333333, TIMEOUT_TICKS + 1, update, budget_ns=15_000_000)], spin_ns=spin_ns
             )
             timings = [e._asdict() for e in events[: len(frames)]]
         else:
@@ -432,6 +453,9 @@ def trial(
             spin_ns=spin_ns,
             pass_memory=pass_memory,
             paced=paced,
+            noise=noise,
+            dropout=dropout,
+            delay=delay,
         )
         return dict(
             mode=mode, seed=seed, config=config, frames=frames, summary=summary, timings=timings
@@ -457,7 +481,23 @@ if __name__ == "__main__":
         default="scenario",
     )
     parser.add_argument("--spin-ns", type=int, default=0)
+    parser.add_argument(
+        "--noise", type=float, default=0.006, help="Range noise standard deviation in metres [0, 1]"
+    )
+    parser.add_argument(
+        "--dropout", type=float, default=0.0, help="Independent beam loss probability [0, 1]"
+    )
+    parser.add_argument(
+        "--delay",
+        type=int,
+        default=0,
+        help=f"Additional command delay in 30 Hz ticks [0, {TIMEOUT_TICKS}]",
+    )
     args = parser.parse_args()
+    try:
+        validate_stress(args.noise, args.dropout, args.delay)
+    except ValueError as exc:
+        parser.error(str(exc))
     args.output.mkdir(parents=True)
     for mode in args.modes:
         for seed in args.seeds:
@@ -470,6 +510,9 @@ if __name__ == "__main__":
                 obstacle=args.obstacle,
                 spin_ns=args.spin_ns,
                 pass_memory=args.pass_memory,
+                noise=args.noise,
+                dropout=args.dropout,
+                delay=args.delay,
             )
             with (args.output / f"{mode}-{seed}.json").open("x") as output:
                 json.dump(record, output, allow_nan=False, separators=(",", ":"))
