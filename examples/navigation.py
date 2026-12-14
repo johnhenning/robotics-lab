@@ -265,6 +265,7 @@ class Episode:
         dropout: float = 0,
         delay: int = 0,
         obstacle: str = "scenario",
+        pass_memory: bool = False,
     ) -> None:
         changed, actor = MODES[mode]
         self.env = Crossing(
@@ -275,7 +276,7 @@ class Episode:
             self.edit(obstacle, seed)
         self.agent = Navigator(
             ScanTracker(),
-            Planner(),
+            Planner(pass_memory=pass_memory),
             Channel(
                 frame="sensor",
                 clock="sim",
@@ -373,6 +374,7 @@ def trial(
     controller: str = "baseline",
     obstacle: str = "scenario",
     spin_ns: int = 0,
+    pass_memory: bool = False,
 ) -> dict[str, Any]:
     if guidance not in ("local", "interactive") or controller not in (
         "baseline",
@@ -384,7 +386,7 @@ def trial(
         raise ValueError("Unknown planner or controller")
     if spin_ns and not paced:
         raise ValueError("Spin requires paced execution")
-    episode = Episode(mode, seed, obstacle=obstacle)
+    episode = Episode(mode, seed, obstacle=obstacle, pass_memory=pass_memory)
     episode.agent.guidance = guidance
     episode.agent.controller = controller
     frames = []
@@ -428,6 +430,7 @@ def trial(
             controller=controller,
             obstacle=obstacle,
             spin_ns=spin_ns,
+            pass_memory=pass_memory,
             paced=paced,
         )
         return dict(
@@ -440,6 +443,7 @@ def trial(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
+    parser.add_argument("--pass-memory", action="store_true")
     parser.add_argument("--paced", action="store_true")
     parser.add_argument("--seeds", nargs="+", type=int, default=[41])
     parser.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
@@ -465,6 +469,7 @@ if __name__ == "__main__":
                 controller=args.controller,
                 obstacle=args.obstacle,
                 spin_ns=args.spin_ns,
+                pass_memory=args.pass_memory,
             )
             with (args.output / f"{mode}-{seed}.json").open("x") as output:
                 json.dump(record, output, allow_nan=False, separators=(",", ":"))

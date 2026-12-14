@@ -13,6 +13,20 @@ def main() -> None:
         assert all(f["stamp_ns"] == round(i * 1e9 / 30) for i, f in enumerate(frames))
         print(guidance, expected, len(frames), record["summary"]["min_clearance"])
 
+    for seed in (925, 932):
+        for memory, expected in ((False, "timeout"), (True, "goal")):
+            result = trial(
+                "crossing",
+                seed,
+                False,
+                guidance="interactive",
+                obstacle="seeded",
+                pass_memory=memory,
+            )
+            assert result["summary"]["outcome"] == expected
+            assert result["config"]["pass_memory"] == memory
+            print(seed, memory, expected, len(result["frames"]))
+
 
 if __name__ == "__main__":
     main()
