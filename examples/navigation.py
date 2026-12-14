@@ -1,0 +1,221 @@
+"""Cross-repository integration. Keep the base package independent of heavy extras."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from collections import defaultdict
+from math import dist, hypot
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from control_lab import proportional
+from motion_planning_lab import blocked
+from perception_lab import ScanTracker
+from prediction_lab import predict
+from reasoning_lab import decide
+from robotics_belief import Gaussian
+from robotics_core import Stamp
+from robotics_core.transport import Channel
+from robotics_sim.crossing import GOAL, HZ, LENGTH, PRIOR, START, WALL, Crossing, Observation
+
+from robotics_lab.navigation import Object, Planner, limit
+
+MODES = {
+    "crossing": (True, True),
+    "changed": (True, False),
+    "original": (False, False),
+    "traffic": (False, True),
+}
+
+
+class Navigator:
+    def __init__(self, tracker: ScanTracker, planner: Planner, channel: Channel) -> None:
+        self.tracker = tracker
+        self.planner = planner
+        self.channel = channel
+        self.history: dict[int, list[tuple[int, tuple[float, float]]]] = defaultdict(list)
+        self.pose = Gaussian([START[0] + 0.085, -0.07], np.eye(2) * 0.12**2, 0)
+        self.goal = GOAL
+
+    def observe(self, obs: Observation) -> dict[str, Any]:
+        ns = round(obs.tick * 1e9 / HZ)
+        stamp = Stamp("sensor", "sim", ns, ns)
+        if not self.channel.send(obs.tick, stamp, obs.local_xy.astype("<f4").tobytes()):
+            raise RuntimeError("Scan transport is full")
+        msg = self.channel.receive(ns, "sim")
+        if msg is None or msg.sequence != obs.tick:
+            raise RuntimeError("Missing scan")
+        scan = np.frombuffer(msg.payload, "<f4").reshape(-1, 2).astype(float)
+        if obs.tick:
+            self.pose = self.pose.predict(obs.delta, np.eye(2) * 0.0015**2, ns)
+        # Robust axis-aligned scan registration against the prior rectangular walls.
+        # Foreground returns and absent walls contribute no absolute pose fixes.
+        for axis, limits in enumerate(((0, LENGTH), (-WALL, WALL))):
+            samples = scan[:, axis]
+            offsets = np.concatenate([wall - samples for wall in limits])
+            good = offsets[np.abs(offsets - self.pose.mean[axis]) < 0.23]
+            if len(good) >= 12:
+                fix = Gaussian([np.median(good)], [[0.01**2]], ns)
+                self.pose = self.pose.condition(fix, np.eye(2)[axis : axis + 1])
+        x, y = map(float, self.pose.mean)
+        world = scan + self.pose.mean
+        inside = (
+            (world[:, 0] > 0.06)
+            & (world[:, 0] < LENGTH - 0.06)
+            & (np.abs(world[:, 1]) < WALL - 0.06)
+        )
+        # Present only non-wall returns to the causal scan tracker.
+        tracks = self.tracker.update(ns, [tuple(p) for p in scan[inside]], (x, y, 0.0), now_ns=ns)
+        objects = []
+        for tr in tracks:
+            h = self.history[tr.track_id]
+            if h and ns - h[-1][0] > 40_000_000:
+                h.clear()
+            h.append((ns, tr.position))
+            del h[:-18]
+            forecast = predict(h, (0.25, 0.5, 1.0)) if len(h) >= 8 else ()
+            moving = tr.velocity is not None and hypot(*tr.velocity) > 0.19
+            objects.append(
+                Object(tr.track_id, tr.position, tuple(f.position for f in forecast), moving)
+            )
+        deviation = 2 * float(np.sqrt(np.trace(self.pose.cov)))
+        route = self.planner.plan((x, y), self.goal, objects, deviation)
+        target = route.waypoint
+        reason = decide(localized=deviation < 0.2, blocked=route.decision == "detour")
+        vx, vy = limit(proportional(target[0] - x, 2.8, 2.0), proportional(target[1] - y, 2.8, 2.0))
+        decision = route.decision
+        if reason == "relocalize":
+            vx = vy = 0.0
+            decision = reason
+        # Final short-range check uses current local measurements only.
+        speed = hypot(vx, vy)
+        if speed > 0:
+            u = np.array([vx, vy]) / speed
+            along = scan @ u
+            mask = (along > 0) & (np.abs(scan @ np.array([-u[1], u[0]])) < 0.27)
+            if mask.any() and blocked(float(along[mask].min()), speed * 0.10, 0.28):
+                vx = vy = 0.0
+                decision = "brake"
+        return dict(
+            t=obs.tick / HZ,
+            tick=obs.tick,
+            ego=[x, y],
+            sigma=deviation,
+            goal=list(self.goal),
+            action=[vx, vy],
+            decision=decision,
+            waypoint=list(target),
+            map_change=self.planner.box,
+            scan=world[::4].round(3).tolist(),
+            objects=[vars(o) for o in objects],
+        )
+
+
+class Episode:
+    def __init__(self, mode: str, seed: int) -> None:
+        changed, actor = MODES[mode]
+        self.env = Crossing(changed=changed, crossing=actor, seed=seed)
+        self.agent = Navigator(
+            ScanTracker(),
+            Planner(),
+            Channel(
+                frame="sensor",
+                clock="sim",
+                capacity=2,
+                policy="fifo",
+                max_age_ns=50_000_000,
+                max_payload_bytes=8192,
+            ),
+        )
+        self.frame: dict[str, Any] = {}
+        self.mode = mode
+        self.seed = seed
+
+    def step(self) -> dict[str, Any]:
+        start = time.perf_counter_ns()
+        if self.frame:
+            self.env.advance(*self.frame["action"])
+        frame = self.agent.observe(self.env.sense())
+        truth = self.env.reference()
+        done = (
+            "contact"
+            if truth.contact
+            else (
+                "goal"
+                if frame["decision"] == "arrived"
+                else ("timeout" if frame["tick"] >= HZ * 18 else None)
+            )
+        )
+        frame.update(
+            cart=truth.cart,
+            box=truth.box,
+            actor=truth.actor,
+            prior=PRIOR,
+            clearance=truth.clearance,
+            error=dist(frame["ego"], truth.cart),
+            done=done,
+            ms=(time.perf_counter_ns() - start) / 1e6,
+        )
+        self.frame = frame
+        return frame
+
+    def close(self) -> None:
+        self.agent.channel.close()
+
+
+def trial(mode: str, seed: int, paced: bool) -> dict[str, Any]:
+    episode = Episode(mode, seed)
+    frames = []
+
+    def update(i: int) -> None:
+        if not frames or not frames[-1]["done"]:
+            frames.append(episode.step())
+
+    timings = []
+    try:
+        if paced:
+            from robotics_runtime import Task, run
+
+            events = run([Task(33333333, HZ * 18 + 1, update, budget_ns=15_000_000)])
+            timings = [e._asdict() for e in events[: len(frames)]]
+        else:
+            while not frames or not frames[-1]["done"]:
+                update(len(frames))
+        summary = dict(
+            outcome=frames[-1]["done"],
+            samples=len(frames),
+            position_rmse=float(np.sqrt(np.mean([f["error"] ** 2 for f in frames]))),
+            goal_error=dist(frames[-1]["cart"], GOAL),
+            min_clearance=min(f["clearance"] for f in frames),
+            decisions=sorted({f["decision"] for f in frames}),
+            transport=episode.agent.channel.stats(),
+            handler_p99_ms=float(np.percentile([f["ms"] for f in frames], 99)),
+        )
+        if paced:
+            ready = [(t["finish_ns"] - t["release_ns"]) * 1e-6 for t in timings]
+            summary.update(
+                misses=sum(t["missed"] for t in timings),
+                ready_p99_ms=float(np.percentile(ready, 99)),
+            )
+        return dict(mode=mode, seed=seed, frames=frames, summary=summary, timings=timings)
+    finally:
+        episode.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--paced", action="store_true")
+    parser.add_argument("--seeds", nargs="+", type=int, default=[41])
+    parser.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
+    args = parser.parse_args()
+    args.output.mkdir(parents=True)
+    for mode in args.modes:
+        for seed in args.seeds:
+            record = trial(mode, seed, args.paced)
+            with (args.output / f"{mode}-{seed}.json").open("x") as output:
+                json.dump(record, output, allow_nan=False, separators=(",", ":"))
+            print(mode, seed, record["summary"], flush=True)
