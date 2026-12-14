@@ -164,3 +164,31 @@ each axis, excluding missing returns and depth beyond 5 m. See
 for intrinsics and depth scale. This approximation omits lens distortion and
 motion compensation. The viewer reports the actual depth minus RGB timestamp
 difference. Keep the .cloud directory alongside its matching JSON and MP4.
+
+## Headless interaction trials
+
+Run the original local controller and compare the opt-in experimental
+interaction rule on the same simulation seed using the current sibling
+packages. The runtime extension must be rebuilt for the spin option.
+
+```sh
+sh run-navigation.sh reports/local --modes crossing --seeds 503 812 816 --obstacle seeded
+sh run-navigation.sh reports/interactive --modes crossing --seeds 503 812 816 --obstacle seeded --guidance interactive
+sh run-navigation.sh reports/wait --modes crossing --seeds 41 --paced --spin-ns 500000
+```
+
+When the local planner requests yield, interactive guidance predicts the
+closest approach of moving tracks over 1.5 s with the cart stopped. A
+predicted overlap on two successive ticks can trigger a short X-axis maneuver. It checks visible
+returns and estimated clearance in each direction and favors its previous
+direction when still viable. After 72 cm it ranks both sides again.
+A persistent conflict can trigger another maneuver. The constant-speed
+projection is approximate. It omits actuator dynamics, acceleration,
+occluded surfaces and unseen tracks. Contacts and timeouts remain possible.
+The accompanying A* comparison expands occupied surfaces into unobserved
+space. A* has no control authority. The original planner remains the default.
+
+The independent spin option uses shorter sleeps near each release and a
+bounded final busy wait. Zero retains the original scheduler. Report CPU
+time and tail latency along with deadline misses. Web playback uses a
+different clock.
