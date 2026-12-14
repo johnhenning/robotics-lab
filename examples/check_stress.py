@@ -14,6 +14,7 @@ def check() -> None:
     invalid: list[dict[str, Any]] = [
         {"noise": float("nan")},
         {"noise": -1},
+        {"calibrated_segmenter": "false"},
         {"dropout": float("inf")},
         {"dropout": 1.01},
         {"delay": True},
@@ -35,7 +36,15 @@ def check() -> None:
             str(Path(__file__).with_name("navigation.py")),
             str(output),
             "--modes",
-            "original",
+            "crossing",
+            "--seeds",
+            "1202",
+            "--guidance",
+            "interactive",
+            "--obstacle",
+            "seeded",
+            "--pass-memory",
+            "--calibrated-segmenter",
         ]
         rejected = subprocess.run([*cli, "--dropout", "nan"], capture_output=True)
         assert rejected.returncode == 2 and not output.exists()
@@ -44,16 +53,20 @@ def check() -> None:
             check=True,
             capture_output=True,
         )
-        saved = json.loads((output / "original-41.json").read_bytes())
+        saved = json.loads((output / "crossing-1202.json").read_bytes())
     config = saved["config"]
+    assert config["calibrated_segmenter"] is True
+    assert saved["summary"]["outcome"] == "goal"
     assert (config["noise"], config["dropout"], config["delay"]) == (0.03, 0.25, 3)
     repeat = trial(saved["mode"], saved["seed"], **config)
     for tick, (old, new) in enumerate(zip(saved["frames"], repeat["frames"], strict=True)):
         assert old["ego"] == new["ego"] and old["action"] == new["action"]
         assert old["scan"] == new["scan"]
+        assert json.loads(json.dumps(new["objects"])) == old["objects"]
         assert old["applied"] == ([0.0, 0.0] if tick <= 3 else saved["frames"][tick - 4]["action"])
     blind = trial("original", 41, False, dropout=1.0)
     assert blind["summary"]["outcome"] == "timeout"
+    assert blind["config"]["calibrated_segmenter"] is False
     assert all(not f["scan"] and f["action"] == [0.0, 0.0] for f in blind["frames"])
 
 
@@ -64,6 +77,7 @@ def compare() -> None:
         "loss": {"dropout": 0.25},
         "delay": {"delay": 3},
         "combined": {"noise": 0.03, "dropout": 0.25, "delay": 3},
+        "calibrated": {"noise": 0.03, "dropout": 0.25, "delay": 3, "calibrated_segmenter": True},
         "blind": {"dropout": 1.0},
     }
     for case, settings in cases.items():
