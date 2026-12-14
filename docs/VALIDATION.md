@@ -112,7 +112,7 @@ after retrieval. Reuse ADC while available. Keep data and reports local.
 Implemented in [robotics-sim #2](https://github.com/johnhenning/robotics-sim/pull/2)
 and [robotics-lab #6](https://github.com/johnhenning/robotics-lab/pull/6).
 The interactive player is in [robotics-viz #3](https://github.com/johnhenning/robotics-viz/pull/3).
-Run the sibling checkout integration with `sh run-studio.sh`. This separate
+Run the integration from `robotics-lab` with `uv run robolab studio`. This separate
 CPU experiment uses a fixed-heading MuJoCo cart with planar range sensing,
 a rectangular prior and noisy odometry. It does not measure camera SLAM.
 

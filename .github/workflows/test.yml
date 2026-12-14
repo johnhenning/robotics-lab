@@ -37,11 +37,11 @@ jobs:
       - run: uv lock --project stack --check
       - run: uv run --locked python stack/lock_headers.py --check
       - run: uv build native && uv build bodies
-      - run: sh native/check.sh
-      - run: sh run-navigation.sh reports/public --safety legacy --modes crossing --seeds 41
-      - run: sh stack/launch.sh studio python stack/check_install.py
-      - run: sh stack/launch.sh studio python examples/check_bodies.py
-      - run: sh stack/launch.sh studio python examples/check_driving.py
+      - run: uv run --locked robolab check native
+      - run: uv run --locked robolab navigation reports/public --safety legacy --modes crossing --seeds 41
+      - run: uv run --locked robolab check install
+      - run: uv run --locked robolab check bodies
+      - run: uv run --locked robolab check driving
       - run: uv pip check --python stack/.venv/bin/python
   handbook:
     runs-on: ubuntu-latest

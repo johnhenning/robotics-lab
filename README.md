@@ -10,9 +10,26 @@ Scenario orchestration and end-to-end robotics integration.
 On the private Mac mini gateway open `/robolab/docs/`. The handbook is
 versioned here alongside the integration examples.
 
-## Initial scope
+## First simulation
 
-Validate deterministic sensor timestamps and run a changed-corridor check using adjacent repositories. Integration uses scripted sensor poses. SLAM evaluation remains separate.
+Run a seeded traffic experiment, simulate warehouse navigation or inspect a
+recording in Studio. From the `robotics-lab` checkout, use Python 3.14,
+uv, Git, a C++20 compiler and Rust with Cargo. The [build guide](handbook/builds.md)
+also covers using a prebuilt transport wheel.
+
+```sh
+uv run robolab --help
+uv run robolab drive --modes random --seeds 41 --profiles normal --traffic busy \
+  --sensing fusion --output reports/random-41.json
+uv run robolab studio --legacy-only
+```
+
+The first drive uses simulated sensors at a T-junction. Inspect the outcome,
+minimum gap and pose error in the JSON report. To watch the same setup in
+Studio, open [Simulation](http://127.0.0.1:8788/simulation) and choose
+**Random roads**, **Normal**, **Busy**, **Fusion** and seed **41**.
+The public Studio option disables the private warehouse supervisor.
+It leaves the driving sensor settings unchanged.
 
 ## Development
 
@@ -31,9 +48,9 @@ the stack. Keep the package usable without sibling checkouts. Research use only.
 
 ## Run the integration fixture
 
-Run `sh run-corridor.sh` from a fresh checkout with uv, Python 3.14 and
+Run `uv run robolab corridor` from a fresh checkout with uv, Python 3.14 and
 a C++20 compiler. The [integration lock](stack/uv.lock) pins all public
-providers. Keep the output path reports/corridor.rrd free. The script checks
+providers. Keep the output path `reports/corridor.rrd` free. The command checks
 60 scripted observations per layout and records the scans in Rerun. The
 obstacle moves into the route on the second pass. Prediction, controller
 and deadline fixtures run separately. They do not measure performance.
@@ -91,7 +108,8 @@ Z-up is a display convention. Open a recording with
 
 ## Scheduled corridor
 
-Run `sh run-scheduled.sh edf` or `sh run-scheduled.sh fixed` with C++20.
+Run `uv run robolab scheduled edf` or `uv run robolab scheduled fixed` with C++20.
+Omit the policy to use earliest deadline first (`edf`).
 The scheduled group includes [robotics-runtime](https://github.com/johnhenning/robotics-runtime). The original fixture
 remains available without this extension.
 
@@ -112,9 +130,9 @@ cannot be preempted. Deadline misses include its effect on later jobs.
 ## Pose, surface and entity uncertainty
 
 The beliefs group includes [robotics-belief](https://github.com/johnhenning/robotics-belief).
-Run `sh run-beliefs.sh` with Rust and
+Run `uv run robolab beliefs` with Rust and
 Python 3.14 installed or pass a compatible local robotics-transport wheel
-as the first argument. The script prints a fresh output directory. Open
+as the first argument. The command prints a fresh output directory. Open
 the resulting original.rrd and changed.rrd in Rerun and scrub the elapsed
 timeline between frames 44 and 45. The matching JSON files contain the
 raw scan in world coordinates, means and marginal covariances, estimates,
@@ -199,7 +217,7 @@ See [the cross-repository validation ledger](docs/VALIDATION.md) for timing, acc
 
 ## Action-driven simulation
 
-Run `sh run-navigation.sh reports/run-01 --seeds 7 41 --paced` with Rust and the
+Run `uv run robolab navigation reports/run-01 --seeds 7 41 --paced` with Rust and the
 optional supervisor installed as described in the [build guide](handbook/builds.md). Omit `--paced` for deterministic offline physics.
 Select `--modes original changed traffic crossing` for the four combinations
 of a displaced pallet and crossing agent. Each trial starts with noisy local
@@ -220,7 +238,7 @@ original scripted runs for comparison.
 ### Supervised decisions
 
 The local warehouse uses the adjacent private `robotics-safety` project.
-Use `--safety legacy` for an original baseline or `sh run-studio.sh --legacy-only`
+Use `--safety legacy` for an original baseline or `uv run robolab studio --legacy-only`
 when that package is unavailable. Start [the supervised agent](handbook/planner.md#run-a-supervised-agent)
 from this checkout. The second example requires a Mac with the on-device model enabled.
 
@@ -232,11 +250,11 @@ uv run robolab run --config configs/apple.yaml
 ## Live simulation and recording replay
 
 With the same toolchain and supervisor as navigation, run
-`sh run-studio.sh` and open `http://127.0.0.1:8788/`. The default uses
+`uv run robolab studio` and open `http://127.0.0.1:8788/`. The default uses
 the Rust toolchain. If you already built the transport for this platform,
 set `ROBOTICS_TRANSPORT` to its wheel path. The Studio dependency group keeps the standalone
 package lightweight. For a public simulation without the private supervisor
-use `sh run-studio.sh --legacy-only`. See [builds](handbook/builds.md) for
+use `uv run robolab studio --legacy-only`. See [builds](handbook/builds.md) for
 clean installs, dependency updates and native checks.
 
 Start, pause or step the cart. Choose one of the four scenarios and a seed,
@@ -247,7 +265,7 @@ clock, source filter, speed control, timeline and JSON download. To add a
 trusted batch of full navigation logs once, use the following command.
 
 ```sh
-sh run-studio.sh --source Testbench --ingest reports/run-01/*.json
+uv run robolab studio --source Testbench --ingest reports/run-01/*.json
 ```
 
 Use a separate recordings directory for each deployment. The playback JSON
@@ -269,7 +287,21 @@ See [interactive experiments](docs/STUDIO.md) for execution targets, actuator co
 
 ## Unified CLI
 
-Run from this trusted checkout with the current sibling repositories. Discovery checks installed providers first, then invokes the adjacent packages with uv. A missing provider is listed as unavailable. Use `ROBOLAB_SLAM_ROOT` to point to an alternate checkout. `robolab` and `robotics-lab` are aliases.
+Use `uv run robolab --help` from the checkout. The `robolab` and
+`robotics-lab` entry points are aliases. Supply paths relative to the directory
+where you run the command. The simulation commands select locked dependencies
+from the stack project directly through uv. They require no shell scripts.
+Set `ROBOLAB_STACK_ENV` to use a separate environment for a concurrent run.
+
+```sh
+uv run robolab check install
+uv run robolab check driving
+uv run robolab conditions reports/ant.json --tasks ant --cases stock --count 2
+```
+
+For subsystem experiments, discovery checks installed providers first, then
+invokes adjacent packages with uv. A missing provider appears as unavailable.
+Use `ROBOLAB_SLAM_ROOT` to point to an alternate SLAM checkout.
 
 ```sh
 uv run robolab methods
@@ -278,4 +310,6 @@ uv run robolab simulate --scenario warehouse
 uv run robolab run --config configs/warehouse.yaml
 ```
 
-The warehouse commands require an editable checkout with the simulation dependencies, Cargo and a C++20 compiler. They run the existing closed-loop launcher. The CLI records results in `reports/experiments`. See the [method guide](handbook/methods.md) for exact frame replay, comparison and extension instructions.
+The `simulate`, `run` and `benchmark` commands record experiments in
+`reports/experiments`. The warehouse examples above use the private supervisor.
+See the [method guide](handbook/methods.md) for frame replay, comparison and extension instructions.

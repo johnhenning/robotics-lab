@@ -1,9 +1,9 @@
 # Stress-test simulated navigation
 
-Run from the robotics-lab checkout beside its sibling repositories. Choose a fresh output directory each time. This example saves one JSON file per crossing with interactive guidance, seeded crate placement and pass memory enabled.
+Run from the `robotics-lab` checkout. Choose a fresh output directory each time. This example saves one JSON file per crossing with interactive guidance, seeded crate placement and pass memory enabled. It uses the [supervisor](../handbook/builds.md#run-a-supervised-simulation). Add `--safety legacy` for the public baseline.
 
 ```sh
-sh run-navigation.sh reports/stress-01 --seeds 41 503 925 932 \
+uv run robolab navigation reports/stress-01 --seeds 41 503 925 932 \
   --modes crossing --guidance interactive --obstacle seeded --pass-memory \
   --noise 0.03 --dropout 0.25 --delay 3
 ```

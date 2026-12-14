@@ -17,7 +17,7 @@ from robotics_lab.warehouse import WAREHOUSE_METHODS
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog=os.environ.get("ROBOLAB_CLI_PROG"), description=__doc__)
     parser.add_argument(
         "--legacy-only", action="store_true", help="Run without the planar gate and agent controls"
     )

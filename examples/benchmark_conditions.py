@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import platform
 from pathlib import Path
 from statistics import fmean
@@ -116,7 +117,7 @@ def diagnostics(rows: list[Record]) -> Record:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog=os.environ.get("ROBOLAB_CLI_PROG"), description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--start", type=int, default=8001)
     parser.add_argument("--count", type=int, default=32)

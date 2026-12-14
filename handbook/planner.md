@@ -4,17 +4,15 @@ A cart can clear a pallet, see its far face, then turn back into a detour. Its e
 
 ## Compare two policies
 
-From the workspace root, run each variant in a fresh directory. Both use the same seeds, obstacle distribution and interaction rule.
+Start each command block in the parent workspace until the supervised agent tutorial. Give each variant a fresh output directory. Both use the same seeds, obstacle distribution and interaction rule.
 
 ```sh
-sh robotics-lab/run-navigation.sh reports/before --safety legacy --modes crossing \
+cd robotics-lab
+uv run robolab navigation reports/before --safety legacy --modes crossing \
   --seeds 925 932 --obstacle seeded --guidance interactive
-sh robotics-lab/run-navigation.sh reports/after --safety legacy --modes crossing \
+uv run robolab navigation reports/after --safety legacy --modes crossing \
   --seeds 925 932 --obstacle seeded --guidance interactive --pass-memory
-```
-
-```sh
-uv run --project robotics-lab --locked robotics-lab/examples/handbook/compare_plans.py robotics-lab/reports/before robotics-lab/reports/after
+uv run python examples/handbook/compare_plans.py reports/before reports/after
 ```
 
 [Inspect the comparison script](https://github.com/johnhenning/robotics-lab/blob/main/examples/handbook/compare_plans.py) to see how it extracts transitions.
@@ -54,7 +52,8 @@ Test both travel directions, a moving track after a cleared obstacle, delayed ac
 From the parent workspace, keep the seeds constant and vary one fault at a time. Then combine them to test interactions.
 
 ```sh
-sh robotics-lab/run-navigation.sh reports/faults --safety legacy --modes crossing \
+cd robotics-lab
+uv run robolab navigation reports/faults --safety legacy --modes crossing \
   --seeds 41 503 925 932 --obstacle seeded --guidance interactive \
   --pass-memory --noise 0.03 --dropout 0.25 --delay 3
 ```

@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import os
 from collections import Counter
 from collections.abc import Sequence
 from contextlib import closing
@@ -194,7 +195,7 @@ def benchmark(
 
 
 def main() -> None:
-    cli = argparse.ArgumentParser(description=__doc__)
+    cli = argparse.ArgumentParser(prog=os.environ.get("ROBOLAB_CLI_PROG"), description=__doc__)
     cli.add_argument("--modes", choices=SCENARIOS, nargs="+", default=list(SCENARIOS))
     cli.add_argument("--profiles", choices=PROFILES, nargs="+", default=list(PROFILES))
     cli.add_argument("--traffic", choices=DENSITIES, nargs="+", default=list(DENSITIES))

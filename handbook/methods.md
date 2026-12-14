@@ -9,6 +9,11 @@ The [native scheduler](runtime.md) also requires a C++20 compiler.
 
 ## Run from RoboLab
 
+Run `uv run robolab --help` from the `robotics-lab` checkout. For direct
+simulation commands such as `studio`, `navigation`, `drive` and `conditions`,
+see the [build guide](builds.md#run-the-public-examples). Those commands
+use their own output paths relative to the directory where you invoke them.
+
 From a trusted, editable `robotics-lab` checkout with the [sibling projects](quickstart.md), run these commands. The first command queries installed providers and then adjacent repositories using their own locked uv environments. It reports missing packages. Use `ROBOLAB_SLAM_ROOT` for a separate SLAM checkout. Use only source trees you trust. The first warehouse run builds the Rust transport and C++ scheduler.
 
 ```sh
@@ -21,7 +26,7 @@ uv run robolab run --config configs/warehouse.yaml
 
 The last two commands run the closed-loop MuJoCo warehouse. The first uses local guidance and proportional feedback. The second uses interactive guidance and MPC. Both settings change, so this comparison measures the combined effect. To isolate controller choice, keep guidance fixed and vary only `--controller`. Other options include `--noise`, `--dropout`, `--delay` and `--paced`. Run `uv run robolab simulate --help` for choices. The other subsystem workloads run independently on their own fixtures. A planner or estimator benchmark does not replace the live controller.
 
-Each invocation that runs an experiment prints its ID and saves a new JSON file under `reports/experiments`. Change that directory with `--store DIR` before the subcommand. Set `FIRST` and `SECOND` to the two warehouse IDs, or paths to the saved JSON files.
+The `run`, `benchmark` and `simulate` commands print an experiment ID and save a new JSON file under `reports/experiments`. Change that directory with `--store DIR` before the subcommand. Set `FIRST` and `SECOND` to the two warehouse IDs, or paths to the saved JSON files.
 
 ```sh
 uv run robolab replay --experiment "$FIRST" --frame 100

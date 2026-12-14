@@ -126,7 +126,7 @@ Use a returned `id` of 24 lowercase hexadecimal characters in
   `options`, `mode`, `seed`, `count`, `duration` (last sample time in
   seconds) and `outcome` (nullable). Multiple snapshots can share a run ID.
 - `frames` contains ordered sample objects. Studio saves 1–600 frames
-  within 8,000,000 bytes per file. Warehouse frames separate estimated
+  within 20,000,000 bytes per file. Warehouse frames separate estimated
   `ego` from reference `cart`. Body frames and older logs can have
   different fields. See [replay](replay.md) for comparisons and imports.
 
@@ -145,7 +145,7 @@ Start a separate instance from the configured `robotics-lab` checkout
 after the [quickstart](quickstart.md). If binding fails, stop here.
 
 ```sh
-sh run-studio.sh --port 18788 --recordings reports/http-example
+uv run robolab studio --port 18788 --recordings reports/http-example
 ```
 
 In another terminal, run this only against the instance you just started.

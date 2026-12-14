@@ -21,7 +21,27 @@ The track is outside the lane now. Its future position crosses the route, so the
 
 ## 2 · Assemble the stack
 
-For the native components install a C++20 compiler, CMake and a Rust toolchain with Cargo. Check each package's build notes if your platform requires additional headers. Skip existing checkouts so you keep local branches.
+For the native components install a C++20 compiler and a Rust toolchain with
+Cargo. The [build guide](builds.md) covers platform dependencies and the
+prebuilt transport option. The public simulations use the locked stack in
+`robotics-lab`. Start with one drive on a seeded T-junction.
+
+```sh
+cd robotics-lab
+uv run robolab --help
+uv run robolab check install
+uv run robolab drive --modes random --profiles normal --traffic busy --seeds 41 \
+  --sensing fusion --output reports/first-drive.json
+```
+
+Open `robotics-lab/reports/first-drive.json` from the parent directory.
+Check the outcome and minimum gap in `runs[0]`. Compare the one-second
+forecast error with the count of matched tracks. See the [traffic guide](studio.md#reproduce-a-traffic-experiment)
+for a paired comparison.
+
+Clone sibling repositories only if you plan to develop the individual
+components or run their examples. Some of those builds also use CMake.
+Skip existing checkouts so you keep local branches.
 
 ```sh
 for repo in robotics-core robotics-runtime robotics-sim robotics-belief \
@@ -40,16 +60,19 @@ test -d robotics-safety || git clone https://github.com/johnhenning/robotics-saf
 ```
 
 Without access, use `--safety legacy` on warehouse commands and
-`sh run-studio.sh --legacy-only` for the original workflow. The
+`uv run robolab studio --legacy-only` for the original workflow. The
 [supervised agent](planner.md#run-a-supervised-agent) requires the package.
 
 ## 3 · Close the loop
 
-Use fresh output paths. This script builds sibling dependencies in a uv overlay. It runs simulated time as fast as possible unless you add `--paced`.
+Use a fresh output path. The navigation command runs simulated time as
+fast as possible unless you add `--paced`. The example below uses the
+public warehouse baseline. Omit `--safety legacy` to use the installed
+supervisor.
 
 ```sh
 cd robotics-lab
-sh run-navigation.sh reports/first --modes crossing --seeds 503 \
+uv run robolab navigation reports/first --safety legacy --modes crossing --seeds 503 \
   --obstacle seeded --guidance interactive
 uv run --locked examples/handbook/first_action.py reports/first/crossing-503.json
 ```
