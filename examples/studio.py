@@ -13,6 +13,7 @@ from robotics_viz.studio import Library, Target, serve
 from worker import Remote, local
 
 from robotics_lab.catalog import installed
+from robotics_lab.warehouse import WAREHOUSE_METHODS
 
 
 def main() -> None:
@@ -56,6 +57,7 @@ def main() -> None:
         previews=args.previews,
         experiments=Experiments(installed()),
         supervision=not args.legacy_only,
+        warehouse_methods=WAREHOUSE_METHODS if not args.legacy_only else None,
     )
 
 
