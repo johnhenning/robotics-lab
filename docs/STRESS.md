@@ -16,10 +16,10 @@ The saved `config` records all three values. Re-run a parsed record with `trial(
 
 ## Paired results
 
-Run the regression checks and all 48 unpaced simulations from the same checkout.
+Run the regression checks and all 56 unpaced simulations from the same checkout.
 
 ```sh
-uv run --locked --with ../robotics-core/native --with ../robotics-runtime \
+uv run --python 3.12 --locked --with ../robotics-core/native --with ../robotics-runtime \
   --with ../robotics-core --with ../robotics-sim --with ../robotics-belief \
   --with ../perception-lab --with ../prediction-lab --with ../reasoning-lab \
   --with ../control-lab --with ../motion-planning-lab python examples/check_stress.py
@@ -34,6 +34,15 @@ Each row of output gives profile, seed, pass memory flag, outcome, elapsed ticks
 | Loss 25% | 3 / 0 / 1 | 4 / 0 / 0 |
 | Delay 3 ticks | 3 / 0 / 1 | 4 / 0 / 0 |
 | All three above | 1 / 3 / 0 | 1 / 3 / 0 |
+| All three with calibrated segmentation | 3 / 0 / 1 | 4 / 0 / 0 |
 | Loss 100% | 0 / 0 / 4 | 0 / 0 / 4 |
 
-Pass memory resolved default timeouts on 925 and 932. Both variants made contact under the combined profile on seeds 503, 925 and 932 at ticks 221, 213 and 206 respectively. Treat these hand-picked cases as regression examples. They cannot establish an overall success rate or safety under sensor faults.
+Pass memory resolved default timeouts on 925 and 932. With default segmentation both memory settings produced contact under the combined profile on seeds 503, 925 and 932 at ticks 221, 213 and 206 respectively. Treat these hand-picked cases as regression examples. They cannot establish an overall success rate or safety under sensor faults.
+
+## Experimental scan segmentation
+
+Add `--calibrated-segmenter` to the first command with a fresh output path or set `calibrated_segmenter=True` in `trial`. The saved config records the choice. It defaults to false, including when replaying older configs.
+
+The standard deviation of the difference between independent range errors is `sqrt(2) * noise`. This option sets the additive segmentation tolerance to three times that deviation with a 0.02 m floor. With 0.03 m range noise the tolerance becomes 0.1273 m. The segmenter still splits gaps over 0.35 m. A larger tolerance can reduce fragmentation of a noisy surface but may merge nearby objects. This heuristic assumes a known sensor noise setting and uses no ground truth.
+
+For the combined profile, seed 925 still timed out without pass memory. With pass memory it reached the goal on the final tick. A second paired run with pass memory and the same combined faults used seeds 1200 through 1215 inclusive. Default segmentation produced 9 goals, 4 contacts and 3 timeouts. Calibrated segmentation produced 16 goals with minimum clearance 0.331 m across those runs. These are simulation regression cases used during development.

@@ -7,14 +7,14 @@ import json
 import time
 from collections import defaultdict, deque
 from dataclasses import asdict
-from math import dist, hypot
+from math import dist, hypot, sqrt
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from control_lab import PID, lqr, mpc, proportional
 from motion_planning_lab import astar, blocked, conservative_astar
-from perception_lab import OccupancyGrid, ScanTracker
+from perception_lab import OccupancyGrid, ScanTracker, Segmenter
 from prediction_lab import closest_approach, predict
 from prediction_lab.risk import trajectory_risk
 from reasoning_lab import NavigationTask, decide
@@ -275,8 +275,11 @@ class Episode:
         delay: int = 0,
         obstacle: str = "scenario",
         pass_memory: bool = False,
+        calibrated_segmenter: bool = False,
     ) -> None:
         validate_stress(noise, dropout, delay)
+        if type(calibrated_segmenter) is not bool:
+            raise ValueError("calibrated_segmenter must be a boolean")
         changed, actor = MODES[mode]
         self.env = Crossing(
             changed=changed, crossing=actor, seed=seed, range_noise=noise, dropout=dropout
@@ -284,8 +287,13 @@ class Episode:
         self.delay = deque([(0.0, 0.0)] * delay)
         if obstacle != "scenario":
             self.edit(obstacle, seed)
+        segmenter = Segmenter()
+        if calibrated_segmenter:
+            # Adjacent independent range errors differ with standard deviation sqrt(2) * sigma.
+            tolerance = max(segmenter.noise_m, 3 * sqrt(2) * noise)
+            segmenter = Segmenter(noise_m=tolerance)
         self.agent = Navigator(
-            ScanTracker(),
+            ScanTracker(segmenter=segmenter),
             Planner(pass_memory=pass_memory),
             Channel(
                 frame="sensor",
@@ -385,6 +393,7 @@ def trial(
     obstacle: str = "scenario",
     spin_ns: int = 0,
     pass_memory: bool = False,
+    calibrated_segmenter: bool = False,
     noise: float = 0.006,
     dropout: float = 0.0,
     delay: int = 0,
@@ -404,6 +413,7 @@ def trial(
         seed,
         obstacle=obstacle,
         pass_memory=pass_memory,
+        calibrated_segmenter=calibrated_segmenter,
         noise=noise,
         dropout=dropout,
         delay=delay,
@@ -452,6 +462,7 @@ def trial(
             obstacle=obstacle,
             spin_ns=spin_ns,
             pass_memory=pass_memory,
+            calibrated_segmenter=calibrated_segmenter,
             paced=paced,
             noise=noise,
             dropout=dropout,
@@ -468,6 +479,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
     parser.add_argument("--pass-memory", action="store_true")
+    parser.add_argument(
+        "--calibrated-segmenter",
+        action="store_true",
+        help="Experimental scan segmentation tolerance based on configured range noise",
+    )
     parser.add_argument("--paced", action="store_true")
     parser.add_argument("--seeds", nargs="+", type=int, default=[41])
     parser.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
@@ -510,6 +526,7 @@ if __name__ == "__main__":
                 obstacle=args.obstacle,
                 spin_ns=args.spin_ns,
                 pass_memory=args.pass_memory,
+                calibrated_segmenter=args.calibrated_segmenter,
                 noise=args.noise,
                 dropout=args.dropout,
                 delay=args.delay,
