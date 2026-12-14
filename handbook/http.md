@@ -1,0 +1,132 @@
+# Studio HTTP API
+
+Studio v5 serves one shared simulation per process. Each browser handles
+replay independently. Reading state leaves the simulation unchanged.
+A control request changes the shared session or writes a recording.
+
+## Connect to Studio
+
+Direct access uses loopback on port 8788 by default. Use the exact host
+`127.0.0.1` or `localhost` and include the port. Anyone with local access
+to that socket can control Studio. Keep the listener on loopback.
+
+For a private deployment, the base is the authorized HTTPS origin plus
+the mount path, typically `/robolab`. The trusted proxy strips the mount
+and supplies the authenticated `Tailscale-User-Login`. The server requires
+the configured owner from `ROBOTICS_STUDIO_OWNER` and an HTTPS `--origin`.
+The proxy must discard client-supplied identity headers. Never supply
+them yourself. There is no separate Studio API token.
+
+## Read current state and events
+
+These examples use curl and jq against a local instance.
+
+```sh
+base=http://127.0.0.1:8788
+curl -fsS "$base/api/state" | jq '{generation, sequence, running, mode, seed, frame: .frame.t}'
+curl -fsS "$base/api/recordings" | jq '.[0]'
+curl -fsS "$base/api/datasets" | jq '.[].key'
+curl -fsSN "$base/api/live"
+```
+
+Stop the final command with Ctrl+C. The server-sent events stream sends
+an initial `data:` line containing a complete state object, then sends
+updates when `sequence` changes. Each event ends with a blank line.
+An idle connection receives a `: idle` comment about every eight seconds.
+Reconnecting returns the latest state. Slow clients can skip updates.
+Use a recording when you need every saved frame.
+
+`GET /api/state` and the stream share these fields.
+
+| Fields | Meaning |
+|---|---|
+| `generation`, `sequence` | Episode revision for commands and update counter for this process. Reset increments both. |
+| `mode`, `seed`, `target`, `options` | Active scenario, seed, worker and settings. |
+| `environments`, `targets`, `policies` | Available modes, configured workers and advertised learned policies. |
+| `running`, `speed`, `error` | Clock active, pacing multiplier and worker failure flag. |
+| `frame` | Latest sample including episode `run_id`, elapsed seconds `t` and optional terminal outcome `done`. |
+
+## Read recordings and sensor data
+
+`GET /api/recordings` returns an array of metadata objects, newest first.
+Use a returned `id` of 24 lowercase hexadecimal characters in
+`GET /api/recordings/{id}`. The response has two keys.
+
+- `meta` contains `id`, `created` (Unix seconds), `run_id`, `source`,
+  `options`, `mode`, `seed`, `count`, `duration` (last sample time in
+  seconds) and `outcome` (nullable). Multiple snapshots can share a run ID.
+- `frames` contains ordered sample objects. Studio saves 1–600 frames
+  within 8,000,000 bytes per file. Warehouse frames separate estimated
+  `ego` from reference `cart`. Body frames and older logs can have
+  different fields. See [replay](replay.md) for comparisons and imports.
+
+`GET /api/datasets` lists installed preview metadata. Use the returned
+`key` in `GET /api/datasets/{key}` for MP4 video. A single byte range
+returns HTTP 206. When `cloud` is true, `GET /api/clouds/{key}/{index}`
+returns binary data for a zero-based frame below `count`. The 24-byte
+header holds the ASCII marker `RDC1`, a uint32 index and two float64
+timestamps (RGB then depth). Each nine-byte point holds three signed
+int16 coordinates in millimetres followed by three RGB bytes. Numbers
+use little-endian encoding.
+
+## Step an isolated simulation
+
+Start a separate instance from the configured `robotics-lab` checkout
+after the [quickstart](quickstart.md). If binding fails, stop here.
+
+```sh
+sh run-studio.sh --port 18788 --recordings reports/http-example
+```
+
+In another terminal, run this only against the instance you just started.
+The example requires a paused, healthy local crossing with seed 41 and
+checks that time advanced in the same episode.
+
+```sh
+(
+  set -eu
+  base=http://127.0.0.1:18788
+  state=$(curl --noproxy '*' -fsS "$base/api/state")
+  body=$(printf '%s' "$state" | jq -ce '
+    select(.target == "Mac mini" and .mode == "crossing" and .seed == 41
+      and .running == false and .error == false and (.frame.done | not))
+    | {op:"step", generation}')
+  after=$(curl --noproxy '*' -fsS "$base/api/control" \
+    -H "Origin: $base" -H 'Content-Type: application/json' \
+    -H 'X-Simulation: 1' --data "$body")
+  printf '%s' "$after" | jq -e --argjson before "$state" '
+    select(.frame.run_id == $before.frame.run_id and .frame.t > $before.frame.t)
+    | {generation, sequence, t: .frame.t}'
+)
+```
+
+Stop the separate server with Ctrl+C. Every `POST /api/control` requires
+the three headers above, a JSON object of 1–1024 bytes with a matching
+`Content-Length`, and the current `generation`. The `Origin` contains only
+scheme and authority, excluding any mount path. Generation detects resets
+within a process. Other clients can still change the same episode.
+
+| `op` | Additional fields and effect |
+|---|---|
+| `start`, `pause` | Start or resume a healthy unfinished episode, or pause the clock. |
+| `step` | Advance one tick while paused. |
+| `speed` | Set numeric `speed` to 0.25, 0.5, 1 or 2. |
+| `reset` | Supply `mode` and integer `seed` from 0 to 999999. Optional `target` and `options` default to current values. Copy the full options object before editing. Returns a fresh paused episode with its first sample. |
+| `intervene` | A paused local warehouse accepts `command` and advances one tick. Velocity overrides are `east`, `west`, `northward`, `southward`, `stop`. Agent edits are `spawn`, `remove`. Pallet edits are `clear`, `north`, `south`, `center`, `seeded`. |
+| `save` | Save a snapshot and return metadata. Other successful commands return the updated state. |
+
+See [Studio controls](studio.md) for worker and environment restrictions.
+
+## Handle errors
+
+Check the status before parsing JSON. Errors can contain HTML. After
+a lost response, inspect state and the catalog before retrying a step,
+edit or save. A repeated command can advance twice or save another copy.
+
+| HTTP status | What to check |
+|---|---|
+| 400 | Invalid body, stale generation, rejected settings or operation incompatible with current state. Read state again. |
+| 403 | Host, proxy identity or write headers failed validation. POST also requires the exact control path without a query. |
+| 404 | Unknown GET path, missing recording, preview key or cloud frame. Refresh the relevant catalog. |
+| 416 | Invalid or unsatisfiable video range. Request one valid byte range. |
+| 503 | Worker or I/O failure. Check worker availability, recording storage and the state error flag before recovery. |
