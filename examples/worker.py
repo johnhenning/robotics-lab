@@ -15,7 +15,7 @@ from typing import Any
 
 import gymnasium as gym
 from navigation import Episode
-from policies import DIGESTS, REVISIONS, Actor
+from policies import DIGESTS, LOAD_VARIANTS, REVISIONS, Actor
 from robotics_sim.conditions import set_conditions
 from robotics_sim.geometry import capsule_geometry
 from search_gaits import controls
@@ -24,6 +24,19 @@ from robotics_lab.warehouse import WAREHOUSE_METHODS
 
 Record = dict[str, Any]
 TASKS = {"humanoid": "Humanoid-v5", "ant": "Ant-v5", "swimmer": "Swimmer-v5"}
+
+
+def _traction_gait(gaits: Record) -> Record:
+    """Precompute the oscillator midpoint once. Both backends keep Sprint feedback."""
+    sprint, stride = gaits["sprint"], gaits["stride"]
+    blend = {
+        name: [a + 0.5 * (b - a) for a, b in zip(sprint[name], stride[name], strict=True)]
+        for name in ("phase", "amplitude", "bias")
+    }
+    frequency = sprint["frequency_hz"]
+    return sprint | {
+        "blend": blend | {"frequency_hz": frequency + 0.5 * (stride["frequency_hz"] - frequency)}
+    }
 
 
 class Body:
@@ -35,7 +48,7 @@ class Body:
             raise ValueError("Trained actor requires Humanoid-v5")
         if signal == "gait" and mode not in ("ant", "swimmer"):
             raise ValueError("Gait requires Ant-v5 or Swimmer-v5")
-        if signal in ("heading", "stride", "sprint") and mode != "ant":
+        if signal in ("heading", "stride", "sprint", "traction") and mode != "ant":
             raise ValueError("Heading feedback requires Ant-v5")
         if signal not in (
             *DIGESTS,
@@ -43,6 +56,7 @@ class Body:
             "heading",
             "stride",
             "sprint",
+            "traction",
             "passive",
             "wave",
             "pulse",
@@ -58,9 +72,14 @@ class Body:
             raise ValueError("Expected effort between zero and one")
         self.signal = signal
         self.gait = {}
-        if signal in ("gait", "heading", "stride", "sprint"):
-            key = signal if signal in ("stride", "sprint") else mode
-            self.gait = json.loads(Path(__file__).with_name("gaits.json").read_text())[key]
+        if signal in ("gait", "heading", "stride", "sprint", "traction"):
+            gaits = json.loads(Path(__file__).with_name("gaits.json").read_text())
+            if signal == "traction":
+                self.gait = _traction_gait(gaits)
+                self.traction_mode = "sampling"
+                self.contact_ratio: float | None = None
+            else:
+                self.gait = gaits[signal if signal in ("stride", "sprint") else mode]
         self.actor = Actor(signal) if signal in DIGESTS else None
         self.limit = 500 if self.actor else 450
         self.finished = False
@@ -81,6 +100,8 @@ class Body:
             mode != "humanoid" or type(reset) not in (int, float) or not 0 <= reset <= 0.1
         ):
             raise ValueError("Invalid Humanoid reset noise")
+        if mode != "humanoid" and "payload_offset_m" in options:
+            raise ValueError("Offset payloads require Humanoid-v5")
         if mode == "swimmer" and ("friction" in options or "payload" in options):
             raise ValueError("Swimmer does not support ground or ballast trials")
         kwargs = {"reset_noise_scale": reset} if reset is not None else {}
@@ -90,18 +111,23 @@ class Body:
             if mode in ("ant", "humanoid"):
                 friction = options.get("friction", 1.0)
                 payload = options.get("payload", 0.0)
-                kg = set_conditions(env.model, env.data, friction=friction, payload=payload)
+                offset = options.get("payload_offset_m", 0.0)
+                kg = set_conditions(
+                    env.model, env.data, friction=friction, payload=payload, payload_offset_m=offset
+                )
                 self.conditions = dict(
                     friction=friction, payload=payload, payload_kg=kg, impulse_y=self.impulse
                 )
                 if self.impulse:
                     self.conditions["impulse_step"] = self.impulse_step
+                if mode == "humanoid" and payload:
+                    self.conditions["payload_offset_m"] = offset
             self.obs, _ = self.env.reset(seed=seed)
             if self.backend == "cpp":
                 from robolab_bodies import Body as NativeBody
 
                 references = ()
-                if signal == "tqc-load":
+                if signal in LOAD_VARIANTS:
                     from payload import reference
 
                     references = (reference(0.0)[0], reference(0.1)[0])
@@ -153,6 +179,29 @@ class Body:
         frame["ms"] = (time.perf_counter() - start) * 1000
         return frame
 
+    def _update_traction(self, dt: float) -> None:
+        """Use unclipped normal forces to select a gait once before command 65."""
+        if not 0 < self.steps <= 64:
+            return
+        for i in range(30, 105, 6):
+            x, y, z = map(float, self.obs[i : i + 3])
+            if 0.02 < z < 0.999:
+                self.contact_ratio = max(self.contact_ratio or 0.0, math.sqrt(x * x + y * y) / z)
+        if self.steps != 64:
+            return
+        if self.contact_ratio is None or self.contact_ratio >= 0.58:
+            self.traction_mode = "sprint"
+            return
+        previous = self.gait["frequency_hz"]
+        if self.contact_ratio < 0.365:
+            self.traction_mode = "low"
+            self.gait["frequency_hz"] = 1.25
+        else:
+            self.traction_mode = "blend"
+            self.gait.update(self.gait["blend"])
+        shift = 2 * math.pi * (previous - self.gait["frequency_hz"]) * (self.steps * dt)
+        self.gait["phase"] = [p + shift for p in self.gait["phase"]]
+
     def _python_step(self) -> Record:
         env = self.env.unwrapped
         model, data = env.model, env.data
@@ -165,19 +214,21 @@ class Body:
                 if self.actor:
                     begin = time.perf_counter_ns()
                     action = self.actor.action(
-                        self.obs[:45].copy() if self.signal == "tqc-load" else self.obs
+                        self.obs[:45].copy() if self.signal in LOAD_VARIANTS else self.obs
                     )
                     inference_ns += time.perf_counter_ns() - begin
                 else:
+                    if self.signal == "traction":
+                        self._update_traction(env.dt)
                     action = controls(
-                        "gait" if self.signal in ("stride", "sprint") else self.signal,
+                        "gait" if self.signal in ("stride", "sprint", "traction") else self.signal,
                         self.gait,
                         self.effort,
                         data.time,
                         model.actuator_ctrlrange[:, 1],
                         self.obs,
                     )
-                    if self.signal in ("stride", "sprint"):
+                    if self.signal in ("stride", "sprint", "traction"):
                         vy = float(self.obs[14])
                         self.filtered_vy += 0.2 * (vy - self.filtered_vy)
                         self.estimated_y += env.dt * vy
@@ -228,10 +279,15 @@ class Body:
             forward_m=float(data.qpos[0]) - self.start_x,
             lateral_m=float(data.qpos[1]) - self.start_y,
         )
-        if self.signal == "tqc-load":
+        if self.signal == "traction":
+            frame.update(traction_mode=self.traction_mode, contact_ratio=self.contact_ratio)
+        if self.signal in LOAD_VARIANTS:
             estimator = self.actor.estimator
             frame["estimated_payload"] = estimator.estimate if estimator else None
             frame["load_gain"] = float(estimator.gain) if estimator else 1.0
+            if self.signal == "tqc-identify":
+                frame["identified_payload"] = estimator.identified_payload if estimator else None
+                frame["identified_offset_m"] = estimator.identified_offset_m if estimator else None
         self.tick += 1
         return frame
 

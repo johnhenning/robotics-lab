@@ -46,11 +46,52 @@ struct Gait {
     }
 };
 
+// Experimental Ant selector. Only the first 64 completed steps contribute.
+// The statistic measures observed contact forces, not the floor coefficient.
+struct Traction {
+    Gait blend;
+    std::string mode = "sampling";
+    std::optional<double> ratio;
+
+    void update(Gait &gait, std::span<const double> obs, int steps, double dt) {
+        constexpr int window = 64;
+        if (steps < 1 || steps > window)
+            return;
+        // Ant-v5 has 27 position/velocity channels and 13 six-axis wrenches.
+        // Skip nearly zero and clipped normal forces.
+        for (int i = 30; i < 105; i += 6) {
+            const double x = obs[i], y = obs[i + 1], z = obs[i + 2];
+            if (z > 0.02 && z < 0.999)
+                ratio = std::max(ratio.value_or(0.), std::sqrt(x * x + y * y) / z);
+        }
+        if (steps != window)
+            return;
+        if (!ratio || *ratio >= 0.58) {
+            mode = "sprint";
+            return;
+        }
+        const double previous = gait.frequency;
+        if (*ratio < 0.365) {
+            mode = "low";
+            gait.frequency = 1.25;
+        } else {
+            mode = "blend";
+            gait = std::move(blend);
+        }
+        // Preserve oscillator phase and the Sprint steering history.
+        const double shift = 2 * std::numbers::pi * (previous - gait.frequency) * (steps * dt);
+        for (auto &phase : gait.phase)
+            phase += shift;
+    }
+};
+
 struct Snapshot {
     int tick, steps, contacts;
     double t, dt, reward = 0, total, forward, lateral, inference_ms = 0;
     double control_rms = 0, applied_y = 0;
-    std::optional<double> estimated_payload, load_gain;
+    std::optional<double> estimated_payload, load_gain, contact_ratio;
+    std::optional<double> identified_payload, identified_offset_m;
+    std::string traction_mode;
     Point torso;
     std::vector<std::array<Point, 2>> segments;
     std::vector<double> radii;
@@ -73,6 +114,7 @@ class Body {
     std::optional<PayloadEstimator> estimator_;
     std::vector<double> observation_;
     Gait gait_;
+    std::optional<Traction> traction_;
     double filtered_vy_ = 0, estimated_y_ = 0;
     bool mirrored_ = false;
     double mirror_yaw_ = 0;
@@ -257,7 +299,7 @@ class Body {
                 std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
             return;
         }
-        const bool stride = policy_ == "stride" || policy_ == "sprint";
+        const bool stride = policy_ == "stride" || policy_ == "sprint" || traction_;
         double correction = 0;
         if (policy_ == "heading" || stride) {
             // Ant-v5 excludes world X and Y. Read only orientation and body z rate.
@@ -265,6 +307,8 @@ class Body {
             const double w = o[1], x = o[2], y = o[3], z = o[4];
             const double yaw = std::atan2(2 * (w * z + x * y), w * w + x * x - y * y - z * z);
             if (stride) {
+                if (traction_)
+                    traction_->update(gait_, o, steps_, metrics_.dt());
                 // Integrate observed Y velocity. The controller never sees evaluator coordinates.
                 filtered_vy_ += 0.2 * (o[14] - filtered_vy_);
                 estimated_y_ += metrics_.dt() * o[14];
@@ -317,7 +361,7 @@ class Body {
          std::span<const double> state, std::span<const double> observation,
          const std::string &policy, double effort, Tensors tensors, Gait gait, double impulse_y = 0,
          int impulse_step = 40, std::span<const unsigned char> stock = {},
-         std::span<const unsigned char> loaded = {})
+         std::span<const unsigned char> loaded = {}, std::optional<Gait> blend = {})
         : model_(load(bytes), mj_deleteModel), metrics_(task, model_.get()),
           data_(mj_makeData(model_.get()), mj_deleteData), policy_(policy), effort_(effort),
           observation_(observation.begin(), observation.end()), gait_(std::move(gait)) {
@@ -344,19 +388,19 @@ class Body {
         start_y_ = data_->qpos[1];
         if (policy == "tqc" || policy == "tqc-ramp" || policy == "tqc-soft" ||
             policy == "tqc-ballast" || policy == "tqc-mirror" || policy == "tqc-track" ||
-            policy == "tqc-load" || policy == "ppo") {
+            policy == "tqc-load" || policy == "tqc-identify" || policy == "ppo") {
             if (task != "humanoid")
                 throw std::invalid_argument("Expected Humanoid actor");
-            if (policy == "tqc-load") {
+            if (policy == "tqc-load" || policy == "tqc-identify") {
                 if (stock.empty() || loaded.empty() || observation_.size() != 348)
                     throw std::invalid_argument("Expected independent Humanoid reference models");
                 estimator_.emplace(Model(load(stock), mj_deleteModel),
-                                   Model(load(loaded), mj_deleteModel));
+                                   Model(load(loaded), mj_deleteModel), policy == "tqc-identify");
             }
             actor_.emplace(policy == "ppo" ? "ppo" : "tqc", std::move(tensors));
         } else if (policy == "gait" || policy == "heading" || policy == "stride" ||
-                   policy == "sprint") {
-            if ((policy == "heading" || policy == "stride" || policy == "sprint") &&
+                   policy == "sprint" || policy == "traction") {
+            if (policy != "gait" &&
                 (task != "ant" || observation_.size() != 105 ||
                  !std::all_of(observation_.begin(), observation_.end(),
                               [](double x) { return std::isfinite(x); })))
@@ -364,6 +408,12 @@ class Body {
             if (task == "humanoid")
                 throw std::invalid_argument("No periodic Humanoid gait");
             gait_.validate(model_->nu);
+            if (policy == "traction") {
+                if (!blend)
+                    throw std::invalid_argument("Expected a blended Ant gait");
+                blend->validate(model_->nu);
+                traction_.emplace(std::move(*blend));
+            }
         } else if (policy != "wave" && policy != "pulse" && policy != "passive") {
             throw std::invalid_argument("Unknown simulation policy");
         }
@@ -415,9 +465,15 @@ class Body {
         f.t = d->time;
         f.dt = stride_ * metrics_.dt();
         f.total = total_;
+        if (traction_) {
+            f.traction_mode = traction_->mode;
+            f.contact_ratio = traction_->ratio;
+        }
         if (estimator_) {
             f.estimated_payload = estimator_->estimate();
             f.load_gain = estimator_->gain();
+            f.identified_payload = estimator_->identified_payload();
+            f.identified_offset_m = estimator_->identified_offset_m();
         }
         if (steps_)
             f.control_rms = std::sqrt(squared_ / (steps_ * m->nu));

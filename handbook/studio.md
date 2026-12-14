@@ -499,13 +499,21 @@ the size of the commands, not energy consumption.
   model and access to its mass channel. A physical sensor is not implied.
 
 Friction changes the sliding coefficient on both sides of the contact.
-Ballast is a fraction of unloaded mass centered on the torso. These
-settings take effect before reset. A Humanoid impulse acts along world Y
-for one environment step at step 40 (frame 20). Check **Applied Y** to
-distinguish a delivered pulse from an early fall. Recovery means staying
-upright through 1,000 steps. The simulation ends at the first fall.
-Ant runs for up to 450 steps. All three TQC options reuse verified local
-weights. The C++ and Python implementations can diverge after contact.
+Ballast is a fraction of unloaded mass. By default it sits at the center
+of the torso. These settings take effect before reset.
+
+On an updated Mac mini worker, select a nonzero Humanoid **Y impulse**
+to reveal **Push step**. Choose 20, 40, 55, 70, 80, 95 or 100. The
+default is 40. Older workers with **Y impulse · step 40** use that fixed
+timing. The pulse acts along world Y for one environment step. In
+**Control**, check **Applied Y** on the frame containing the push to
+distinguish a delivered pulse from an early fall. With two steps per
+frame, step 40 appears in frame 20 and step 95 in frame 48.
+
+Recovery means staying upright through 1,000 steps. The simulation ends
+at the first fall. Ant runs for up to 450 steps. The TQC variants reuse
+verified local weights. The C++ and Python implementations can diverge
+after contact.
 
 Run the following from a configured parent workspace. The first command
 requires no actor. Use fresh output paths. Add `--backend python` to
@@ -548,20 +556,28 @@ same seed and conditions within each pair.
   **Stride · experimental** and **Sprint · experimental**. Start with
   **Friction** 1.0 and no payload. Repeat at 0.4 with a 10% payload.
   Compare **Forward · m** and **Lateral · m** together. Sprint can give
-  up forward travel on slick ground.
-- **Humanoid-v5** · Set seed 14001, friction 1.0, no payload and
-  **Y impulse · step 40** to **−15 N·s**. Compare **TQC · Mirror recovery**
-  with **TQC · Recovery tracking**. Check **Applied Y** at frame 20.
+  up forward travel on slick ground. If available, repeat with
+  **Traction · experimental**. Check **Gait** and **Contact ratio** after
+  step 64 to see which gait the worker selected from early contact forces.
+- **Humanoid-v5** · Set seed 14001, friction 1.0 and no payload. Choose
+  **Y impulse** of **−15 N·s** and **Push step** 40. Compare **TQC · Mirror
+  recovery** with **TQC · Recovery tracking**. Check **Applied Y** at frame 20.
   Tracking starts steering back at step 221 using integrated and filtered
   lateral velocity. An early fall can end the run before steering begins.
 - **Humanoid-v5 with ballast** · Set seed 15001, friction 1.0, **Payload**
-  to **15%** and **Y impulse · step 40** to **None**. Compare
+  to **15%** and **Y impulse** to **None**. A nonzero load reveals
+  **Payload position** on updated workers. Leave it **Centered**. Compare
   **TQC · Payload compensation** with **TQC · Load estimate**. After the
   first action, the estimator compares observed motion with predictions
   from unloaded and 10% reference models using positions and velocities.
   Compare **Estimated payload** with **Payload**. The native run estimated
   14.3% on this seed. Use this experiment for centered torso loads around
   12–15% of unloaded mass. Use **TQC · Run** for an unloaded baseline.
+  To inspect off-center ballast, select **TQC · Load position** when
+  available. Shift **Payload position** 2 or 5 cm forward or back. Compare
+  **Identified load** and **Estimated position** with the configured values.
+  This diagnostic leaves the motor commands from **TQC · Load estimate**
+  unchanged for the same setup.
 
 #### Read the paired results
 
@@ -596,8 +612,9 @@ These trials used exact simulated state and centered ballast.
 
 Run these commands in the `robotics-lab` checkout with fresh output paths.
 The push benchmark samples one step from 20 through 100 per seed and
-reuses it for both directions and policies. Studio always pushes at step
-40. The intermediate 13.75% load is also available only in the benchmark.
+reuses it for both directions and policies. Studio uses the selected
+**Push step** for each run. Use the benchmark for randomized timing
+or the intermediate 13.75% load.
 
 ```sh
 sh stack/launch.sh studio python examples/benchmark_conditions.py reports/ant18.json \
@@ -609,6 +626,95 @@ sh stack/launch.sh studio python examples/benchmark_conditions.py reports/track1
 sh stack/launch.sh studio python examples/benchmark_conditions.py reports/load18.json \
   --tasks humanoid --start 15001 --count 48 --humanoid-policies tqc-ballast tqc-load \
   --cases ballast-125 ballast-1375 ballast-150 slick-125 slick-1375 slick-150
+```
+
+### Test traction, load position and push timing
+
+Use **Control → Live → Mac mini** with the **C++** backend. Save each
+baseline, then change one setting and press **Load**. The experiments
+below keep the seed and all other settings fixed. The new methods are
+experimental and available on updated workers. Humanoid requires the
+verified TQC checkpoint.
+
+#### Can contact forces guide the gait?
+
+Choose **Ant-v5**, seed 24001, **80%** effort, friction **0.4** and
+**10%** payload. Compare **Sprint** with **Traction**. Scrub from frame
+64 to 65 and watch **Gait**. The controller uses the first 64 steps of
+contact forces to select a gait once. The contact ratio is the largest
+observed horizontal force magnitude divided by the vertical force
+for a qualifying contact. It excludes negligible or saturated vertical
+readings. The policy never receives the configured coefficient.
+
+| Peak contact ratio | Action from step 65 |
+|---|---|
+| Below 0.365 | Set the Sprint frequency to 1.25 Hz |
+| From 0.365 up to 0.58, excluding 0.58 | Blend the Stride and Sprint oscillators with Sprint steering |
+| At least 0.58 or no usable contact | Keep Sprint |
+
+On 512 starts per method, both finished 511. Mean forward travel rose
+from 25.91 to 31.34 m, and final drift above 2 m fell from 53 to 43
+runs. At friction 0.5 without a load, mean drift **increased** from
+0.45 to 0.85 m. Use the 80% setting to reproduce these results.
+Separate 100% effort trials in the benchmark showed worse drift.
+
+#### Can the robot locate the load?
+
+Choose **Humanoid-v5**, seed 24102, friction **1.0**, **15%** payload,
+**5 cm forward** and no impulse. Compare **TQC · Load estimate** with
+**TQC · Load position** at frame 1. The latter adds a diagnostic.
+**Control estimate** is the original centered estimate used by the
+motors. **Identified load** and **Estimated position** come from fitting
+mass and position together. A positive position is forward. A dash
+indicates an unavailable estimate, including position without a load.
+
+The worker replays the first command in independent reference simulations.
+It fits the velocity response with three bounded Gauss–Newton iterations.
+The inputs are 22 generalized positions, 23 velocities and the previous
+command. Only the evaluator sees the configured load and offset.
+The same gain and steering remain active in both methods. The 192 pairs
+produced matching trajectory summaries and 174 finishes per method.
+
+The model assumes rigid ballast with the torso's distribution of inertia.
+Even a small push during the first 15 ms, measurement noise or an
+unexpected load shape can spoil the fit. Accuracy with clean simulated
+state does not establish accuracy on a physical robot.
+
+#### Does push timing change recovery?
+
+Choose **Humanoid-v5**, **TQC · Recovery tracking**, seed 24202, no load,
+friction **1.0** and a **−15 N·s** impulse. Compare **Push step** 40 and
+80. Look at **Applied Y** in frames 20 and 40. The same seed finishes
+with the earlier push and falls with the later push.
+
+| Push | Finishes at step 40 | Finishes at step 80 |
+|---|---:|---:|
+| −15 N·s | 53/64 | 24/64 |
+| +15 N·s | 63/64 | 60/64 |
+
+These counts include every start. One seed fell before the later push
+in both directions. Push delivery and completion are separate metrics.
+
+#### Run the four benchmarks
+
+From the robotics-lab checkout, choose fresh report paths. These launchers
+run the tracked scripts with uv. The ice and damp cases denote friction
+coefficients 0.3 and 0.5. The combined case uses 0.4 and 10% payload.
+Forward and rear positions use 5 cm displacements.
+
+```sh
+sh stack/launch.sh studio python examples/benchmark_conditions.py reports/traction19.json \
+  --tasks ant --start 24001 --count 64 --ant-effort 0.8 --ant-policies sprint traction \
+  --cases ice ice-loaded slick combined damp damp-loaded stock heavy
+sh stack/launch.sh studio python examples/benchmark_conditions.py reports/load19.json \
+  --tasks humanoid --start 24101 --count 32 --humanoid-policies tqc-load tqc-identify \
+  --cases rear-100 heavy front-100 rear-150 ballast-150 front-150
+sh stack/launch.sh studio python examples/benchmark_conditions.py reports/early19.json \
+  --tasks humanoid --start 24201 --count 64 --humanoid-policies tqc-track \
+  --cases push-left push-right --push-window 40 40
+sh stack/launch.sh studio python examples/benchmark_conditions.py reports/late19.json \
+  --tasks humanoid --start 24201 --count 64 --humanoid-policies tqc-track \
+  --cases push-left push-right --push-window 80 80
 ```
 
 ### Reproduce a body experiment
