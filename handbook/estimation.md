@@ -48,7 +48,7 @@ uv run --project slam-lab --locked --extra benchmark --isolated \
 The script associates RGB and depth timestamps within 20 ms and converts depth values to metres by dividing by 5,000. It assumes Freiburg 1 intrinsics. The tracker receives calibrated packets. A separate callback reads the reference trajectory after the method closes.
 
 ```sh
-python3 - <<'PY'
+uv run --no-project --python 3.12 python - <<'PY'
 import json
 from pathlib import Path
 

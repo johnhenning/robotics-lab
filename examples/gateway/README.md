@@ -9,7 +9,7 @@ configuration private. The admin socket lives inside that directory.
 Copy this directory outside the checkout to a path without spaces, such as
 `~/.config/lab-gateway`, with mode 0700. Copy `src/robotics_lab/gateway.py`
 there too. Edit or remove the example app files to match the host. With Caddy
-on PATH, run `python3 gateway.py --initial` in that directory, then
+on PATH, run `uv run --no-project --python 3.12 gateway.py --initial` in that directory, then
 `caddy run --config Caddyfile` under a service manager. Test the upstream
 paths locally and check existing Serve handlers before assigning the root
 to `http://127.0.0.1:8787`. Never use a public proxy for this configuration.
@@ -22,7 +22,7 @@ Create `apps/results.json` with a local port and the card text.
 {"title":"Results","description":"Compare recorded trials.","port":9010}
 ```
 
-Run `python3 gateway.py`. This validates and reloads Caddy and replaces the home
+Run `uv run --no-project --python 3.12 gateway.py`. This validates and reloads Caddy and replaces the home
 page. The example mounts `/results` and `/results/*`. Remove the file and
 repeat to unmount it. Lowercase filenames can include digits and hyphens after
 the first letter. Each port must refer to a trusted local HTTP service. Check
@@ -42,7 +42,7 @@ output into a new versioned directory under the private gateway root.
 Point a directory symlink named `handbook` there. Use a temporary symlink
 and an atomic rename to change releases. The gateway enables
 `/robolab/docs/` when it finds `handbook/index.html` and the robolab app.
-Copy the updated generator to the gateway and run `python3 gateway.py`
+Copy the updated generator to the gateway and run `uv run --no-project --python 3.12 gateway.py`
 to enable the route on first publish. Every static request passes through
 Studio's owner check via a read of `/api/state`. No extra listener is used.
 Verify a request without identity to the loopback gateway returns 403,

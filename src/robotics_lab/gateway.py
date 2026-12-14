@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -50,6 +51,10 @@ def build(root: Path) -> tuple[str, str]:
                 "    handle /robolab/docs/* {",
                 f"        forward_auth 127.0.0.1:{port} {{",
                 "            uri /api/state",
+                # Bound simultaneous connections to the shared simulation listener.
+                "            transport http {",
+                "                max_conns_per_host 2",
+                "            }",
                 "        }",
                 "        uri strip_prefix /robolab/docs",
                 f"        root * {root}/handbook",
@@ -116,6 +121,8 @@ def apply(root: Path, initial: bool) -> None:
 
 
 if __name__ == "__main__":
+    if sys.version_info[:2] != (3, 12):
+        raise SystemExit("Run this helper with uv run --no-project --python 3.12 gateway.py")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--initial", action="store_true", help="Prepare files before first start")
     args = parser.parse_args()
