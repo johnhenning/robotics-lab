@@ -22,6 +22,7 @@ def reject_invalid() -> None:
         ("swimmer", {"policy": "tqc"}),
         ("ant", {"policy": "ppo"}),
         ("humanoid", {"policy": "gait"}),
+        ("swimmer", {"policy": "heading"}),
         ("swimmer", {"effort": -0.01}),
         ("ant", {"effort": 1.01}),
         ("ant", {"effort": True}),
@@ -87,7 +88,15 @@ def rollout(mode: str, policy: str, backend: str) -> list[Record]:
     with closing(Body(mode, 41, options)) as fresh:
         for expected in frames[:2]:
             actual = fresh.step()
-            for key in ("tick", "segments", "radii", "body", "forward_m", "episode_return"):
+            for key in (
+                "tick",
+                "segments",
+                "radii",
+                "body",
+                "forward_m",
+                "lateral_m",
+                "episode_return",
+            ):
                 assert actual[key] == expected[key], (mode, policy, backend, key)
     return frames
 
@@ -100,7 +109,15 @@ def compare(mode: str, policy: str) -> None:
     for a, b in zip(native[:count], reference[:count], strict=True):
         for key in ("tick", "steps", "stamp_ns", "contacts", "done"):
             assert a[key] == b[key], (mode, policy, a["tick"], key)
-        for key in ("segments", "radii", "body", "forward_m", "reward", "episode_return"):
+        for key in (
+            "segments",
+            "radii",
+            "body",
+            "forward_m",
+            "lateral_m",
+            "reward",
+            "episode_return",
+        ):
             tol = 2e-5 if key == "segments" or learned else 1e-9
             np.testing.assert_allclose(
                 a[key], b[key], atol=tol, rtol=0, err_msg=f"{mode} {policy} {key}"
@@ -118,6 +135,15 @@ def compare(mode: str, policy: str) -> None:
 
 if __name__ == "__main__":
     reject_invalid()
+    # A reproducible high-effort failure of the open-loop signal.
+    for backend in ("cpp", "python"):
+        for signal, expected in (("gait", "terminated"), ("heading", "timeout")):
+            with closing(
+                Body("ant", 609, dict(backend=backend, policy=signal, effort=0.6))
+            ) as episode:
+                while not (end := episode.step())["done"]:
+                    pass
+                assert end["done"] == expected and (signal != "heading" or end["forward_m"] > 5)
     print("mode policy matched_frames cpp_end return python_end return")
     for mode in ("ant", "swimmer", "humanoid"):
         for policy in [
@@ -125,5 +151,6 @@ if __name__ == "__main__":
             "pulse",
             "wave",
             *(available() if mode == "humanoid" else ["gait"]),
+            *(["heading"] if mode == "ant" else []),
         ]:
             compare(mode, policy)

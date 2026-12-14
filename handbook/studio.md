@@ -429,6 +429,18 @@ gait and 0.40 m with the sine wave. Swimmer averaged 1.97 m and −0.47 m.
 The Ant gait drifted 2.12 m sideways on average. It can fall at 60%
 effort, including on seed 609. Compare more than one seed.
 
+For Ant, select **Heading feedback · experimental**. Watch **Lateral · m**
+in Control. This is signed displacement along world Y since reset.
+The controller uses the observed torso quaternion and angular velocity
+to adjust the four hip commands. It never receives the scored X and Y
+positions. The gains were selected on seeds 701–724.
+
+On 40 additional seeds (801–840), heading feedback reduced mean absolute
+drift from 1.92 m to 0.51 m at 30% effort, while forward travel increased
+from 11.69 m to 12.07 m. At 60%, drift increased from 1.55 m to 1.91 m.
+Try seed 609 at 60% to see a case where feedback prevented a fall but
+ended 5.12 m off the original line.
+
 For Humanoid, choose **TQC** and compare it to **PPO** on the same seed.
 The worker takes two environment steps per displayed tick unless an
 episode ends earlier. On seeds 301–320, TQC completed 1,000 steps in
@@ -440,12 +452,14 @@ seeds, even if the first frames agree.
 ### Reproduce a body experiment
 
 Use the parent workspace with the integration environment installed.
-The first two commands work without trained actors. The last command
+The first three commands work without trained actors. The last command
 requires both verified local policies. Pick a fresh output file each time.
 
 ```sh
 uv run python robotics-lab/examples/check_bodies.py
 uv run python robotics-lab/examples/benchmark_bodies.py reports/gaits.json --effort 0.1 0.3 0.6
+uv run python robotics-lab/examples/benchmark_bodies.py reports/heading.json \
+  --tasks ant --start 801 --count 40 --effort 0.1 0.3 0.6
 uv run python robotics-lab/examples/benchmark_bodies.py reports/humanoid.json --tasks humanoid
 ```
 

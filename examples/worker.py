@@ -33,7 +33,9 @@ class Body:
             raise ValueError("Trained actor requires Humanoid-v5")
         if signal == "gait" and mode not in ("ant", "swimmer"):
             raise ValueError("Gait requires Ant-v5 or Swimmer-v5")
-        if signal not in (*DIGESTS, "gait", "passive", "wave", "pulse"):
+        if signal == "heading" and mode != "ant":
+            raise ValueError("Heading feedback requires Ant-v5")
+        if signal not in (*DIGESTS, "gait", "heading", "passive", "wave", "pulse"):
             raise ValueError("Unknown policy")
         self.backend = options.get("backend", "cpp")
         if self.backend not in ("cpp", "python"):
@@ -45,7 +47,7 @@ class Body:
             raise ValueError("Expected effort between zero and one")
         self.signal = signal
         self.gait = {}
-        if signal == "gait":
+        if signal in ("gait", "heading"):
             self.gait = json.loads(Path(__file__).with_name("gaits.json").read_text())[mode]
         self.actor = Actor(signal) if signal in DIGESTS else None
         self.limit = 500 if self.actor else 450
@@ -69,7 +71,7 @@ class Body:
                     self.gait,
                 )
             else:
-                self.start_x = float(env.data.qpos[0])
+                self.start_x, self.start_y = map(float, env.data.qpos[:2])
                 self.total = 0.0
                 self.tick = self.steps = 0
                 self.stride = max(1, round(1 / (30 * env.dt)))
@@ -120,6 +122,7 @@ class Body:
                         self.effort,
                         data.time,
                         model.actuator_ctrlrange[:, 1],
+                        self.obs,
                     )
                 self.obs, r, terminated, truncated, _ = self.env.step(action)
                 self.steps += 1
@@ -145,6 +148,7 @@ class Body:
             inference_ms=inference_ns / 1e6,
             episode_return=self.total,
             forward_m=float(data.qpos[0]) - self.start_x,
+            lateral_m=float(data.qpos[1]) - self.start_y,
         )
         self.tick += 1
         return frame
