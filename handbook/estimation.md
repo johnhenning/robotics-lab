@@ -134,9 +134,10 @@ DA3 estimates camera geometry and depth. The AMB3R-style pipeline uses it for tr
 | Error-state EKF | IMU with asynchronous GNSS updates | Synthetic checks |
 
 Check each bridge's instructions before installing external software. Each adapter has its own prerequisites and validation scope. Use a fresh output directory under `reports/` for each replay. Generate comparison reports locally or use a trusted CI artifact.
+
 ## Swap a SLAM method
 
-From the SLAM Lab checkout, list the input profile, alignment, camera stride and required options for each adapter. A listed method may require a separate environment or checkpoint. The local RGB-D baseline needs only the benchmark dependencies and an extracted TUM Freiburg 1 recording.
+From the SLAM Lab checkout, list the input profile, alignment, camera stride and required options for each adapter. A listed method may require a separate environment or checkpoint. EuRoC applies the frame limit before camera sampling. FoundationVIO requires at least ten sampled camera frames. The local RGB-D baseline needs only the benchmark dependencies and an extracted TUM Freiburg 1 recording.
 
 ```sh
 uv run --locked --extra benchmark slam-lab methods

@@ -2,7 +2,7 @@
 
 Estimate motion and evaluate trajectories.
 
-[All packages](index.md) · [Source at `3c1e7abfd9`](https://github.com/johnhenning/slam-lab/tree/3c1e7abfd9e2972ec175f786a558b587ca871fee/src)
+[All packages](index.md) · [Source at `e9c5e98686`](https://github.com/johnhenning/slam-lab/tree/e9c5e986867f833460d4d3f2209568c83fdfa036/src)
 
 Selected interfaces for sensor input, tracking, replay and evaluation.
 
@@ -30,7 +30,7 @@ class AmberApproach:
     def close(self) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/approaches.py#L13)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/approaches.py#L13)
 
 ## `slam_lab.evaluation`
 
@@ -42,7 +42,7 @@ Trajectory metrics with explicit alignment and timestamp semantics.
 def read_tum(path: PathLike) -> tuple[Array, Array]: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/evaluation.py#L15)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/evaluation.py#L15)
 
 ### `write_tum`
 
@@ -50,7 +50,7 @@ def read_tum(path: PathLike) -> tuple[Array, Array]: ...
 def write_tum(path: PathLike, timestamps: ArrayLike, poses: Array) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/evaluation.py#L29)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/evaluation.py#L29)
 
 ### `associate`
 
@@ -64,7 +64,7 @@ def associate(
 ) -> Array: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/evaluation.py#L40)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/evaluation.py#L40)
 
 ### `align_trajectory`
 
@@ -76,7 +76,7 @@ def align_trajectory(
 ) -> tuple[Array, Sim3]: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/evaluation.py#L63)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/evaluation.py#L63)
 
 ### `error_auc`
 
@@ -86,7 +86,7 @@ Exact integral of empirical recall on [0,threshold], normalized to [0,1].
 def error_auc(errors: ArrayLike, threshold: float) -> float: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/evaluation.py#L74)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/evaluation.py#L74)
 
 ### `relative_pose_errors`
 
@@ -98,7 +98,7 @@ def relative_pose_errors(
 ) -> tuple[Array, Array]: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/evaluation.py#L81)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/evaluation.py#L81)
 
 ### `window_auc`
 
@@ -113,7 +113,7 @@ def window_auc(
 ) -> WindowAuc: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/evaluation.py#L92)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/evaluation.py#L92)
 
 ### `evaluate`
 
@@ -127,7 +127,7 @@ def evaluate(
 ) -> TrajectoryMetrics: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/evaluation.py#L120)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/evaluation.py#L120)
 
 ## `slam_lab.experiments`
 
@@ -147,7 +147,7 @@ class Trajectory:
     def validate_samples(self, input_times: Array) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/experiments.py#L25)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/experiments.py#L25)
 
 ### `SlamApproach`
 
@@ -160,7 +160,7 @@ class SlamApproach(Protocol):
     def close(self) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/experiments.py#L55)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/experiments.py#L55)
 
 ### `run_experiment`
 
@@ -181,7 +181,7 @@ def run_experiment(
 ) -> JsonObject: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/experiments.py#L69)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/experiments.py#L69)
 
 ## `slam_lab.inertial`
 
@@ -193,7 +193,7 @@ Float64 inertial reference. Local right attitude errors, world position and velo
 def right_jacobian(phi: Array) -> Array: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/inertial.py#L15)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/inertial.py#L15)
 
 ### `vector`
 
@@ -201,7 +201,7 @@ def right_jacobian(phi: Array) -> Array: ...
 def vector(x: Array) -> Array: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/inertial.py#L27)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/inertial.py#L27)
 
 ### `covariance`
 
@@ -209,7 +209,7 @@ def vector(x: Array) -> Array: ...
 def covariance(p: Array, n: int) -> Array: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/inertial.py#L33)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/inertial.py#L33)
 
 ### `State`
 
@@ -224,7 +224,7 @@ class State:
     def inject(self, dx: Array) -> 'State': ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/inertial.py#L45)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/inertial.py#L45)
 
 ### `Noise`
 
@@ -240,7 +240,7 @@ class Noise:
     def variances(self) -> Array: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/inertial.py#L74)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/inertial.py#L74)
 
 ### `propagate`
 
@@ -256,7 +256,7 @@ def propagate(
 ) -> tuple[State, Array, Array]: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/inertial.py#L89)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/inertial.py#L89)
 
 ### `Delta`
 
@@ -270,7 +270,7 @@ class Delta:
     def apply(self, start: State, gravity: Array) -> State: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/inertial.py#L120)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/inertial.py#L120)
 
 ### `preintegrate`
 
@@ -283,7 +283,7 @@ def preintegrate(
 ) -> Delta: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/inertial.py#L139)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/inertial.py#L139)
 
 ### `consistency`
 
@@ -297,7 +297,7 @@ def consistency(
 ) -> tuple[float, bool]: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/inertial.py#L154)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/inertial.py#L154)
 
 ### `ErrorStateFilter`
 
@@ -322,7 +322,7 @@ class ErrorStateFilter:
     ) -> tuple[float, bool]: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/inertial.py#L169)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/inertial.py#L169)
 
 ## `slam_lab.lidar_replay`
 
@@ -339,7 +339,7 @@ def read_body_trajectory(
 ) -> Trajectory: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/lidar_replay.py#L15)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/lidar_replay.py#L15)
 
 ### `deskew`
 
@@ -354,7 +354,7 @@ def deskew(
 ) -> Array: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/lidar_replay.py#L50)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/lidar_replay.py#L50)
 
 ## `slam_lab.map_reuse`
 
@@ -378,7 +378,7 @@ class LocalizationScore:
     pose_age_p95_s: float | None
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/map_reuse.py#L13)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/map_reuse.py#L13)
 
 ### `score_query`
 
@@ -397,7 +397,7 @@ def score_query(
 ) -> LocalizationScore: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/map_reuse.py#L27)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/map_reuse.py#L27)
 
 ## `slam_lab.methods.registry`
 
@@ -418,10 +418,11 @@ class Method:
     requires: tuple[str, ...] = ()
     imu_noise: bool = False
     assets: Callable[[JsonObject], tuple[Path, ...]] | None = None
+    min_camera_frames: int = 3
     def describe(self) -> JsonObject: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/methods/registry.py#L20)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/methods/registry.py#L20)
 
 ### `Registry`
 
@@ -437,7 +438,7 @@ class Registry:
     def describe(self) -> list[JsonObject]: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/methods/registry.py#L54)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/methods/registry.py#L58)
 
 ### `source_revision`
 
@@ -447,7 +448,7 @@ Content identity works in both a wheel and a checkout.
 def source_revision() -> str: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/methods/registry.py#L85)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/methods/registry.py#L89)
 
 ### `builtins`
 
@@ -457,7 +458,7 @@ List local and externally provisioned methods without loading weights.
 def builtins() -> Registry: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/methods/registry.py#L95)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/methods/registry.py#L99)
 
 ## `slam_lab.methods.runner`
 
@@ -479,7 +480,7 @@ def replay(
 ) -> JsonObject: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/methods/runner.py#L16)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/methods/runner.py#L16)
 
 ## `slam_lab.modalities`
 
@@ -497,7 +498,7 @@ def stereo_depth(
 ) -> Array: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/modalities.py#L10)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/modalities.py#L10)
 
 ### `icp`
 
@@ -513,7 +514,7 @@ def icp(
 ) -> tuple[Sim3, float, float]: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/modalities.py#L37)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/modalities.py#L37)
 
 ### `voxel_overlap`
 
@@ -521,7 +522,7 @@ def icp(
 def voxel_overlap(a: Array, b: Array, size: float) -> float: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/modalities.py#L68)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/modalities.py#L68)
 
 ### `project_lidar_depth`
 
@@ -535,7 +536,7 @@ def project_lidar_depth(
 ) -> Array: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/modalities.py#L79)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/modalities.py#L79)
 
 ## `slam_lab.rgbd`
 
@@ -553,7 +554,7 @@ class RGBDOdometry:
     def close(self) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/rgbd.py#L48)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/rgbd.py#L48)
 
 ## `slam_lab.rgbd_gaps`
 
@@ -567,7 +568,7 @@ Blank the first width depth frames in each period of associated pairs.
 def depth_outages(count: int, width: int, period: int) -> Array: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/rgbd_gaps.py#L8)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/rgbd_gaps.py#L8)
 
 ### `pose_gaps`
 
@@ -577,7 +578,7 @@ Summarize missing samples including both ends of the original stream.
 def pose_gaps(times: Array, present: Array) -> JsonObject: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/rgbd_gaps.py#L15)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/rgbd_gaps.py#L15)
 
 ## `slam_lab.runtime`
 
@@ -596,7 +597,7 @@ class TrackingResult:
     backend_pending: bool
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/runtime.py#L31)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/runtime.py#L31)
 
 ### `SlamSystem`
 
@@ -631,7 +632,7 @@ class SlamSystem:
     ) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/runtime.py#L40)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/runtime.py#L40)
 
 ### `LatestFrameCapture`
 
@@ -643,7 +644,7 @@ class LatestFrameCapture:
     def __iter__(self) -> Iterator[tuple[float, Array]]: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/runtime.py#L260)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/runtime.py#L260)
 
 ## `slam_lab.sensor_experiment`
 
@@ -673,7 +674,7 @@ def run_sensors(
 ) -> JsonObject: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/sensor_experiment.py#L20)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/sensor_experiment.py#L20)
 
 ## `slam_lab.sensors`
 
@@ -694,7 +695,7 @@ class Calibration:
     distortion: tuple[float, ...] = ()
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/sensors.py#L20)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/sensors.py#L20)
 
 ### `RGB`
 
@@ -704,7 +705,7 @@ class RGB:
     image: Array
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/sensors.py#L75)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/sensors.py#L75)
 
 ### `RGBD`
 
@@ -718,7 +719,7 @@ class RGBD:
     depth_stamp_ns: int
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/sensors.py#L80)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/sensors.py#L80)
 
 ### `Stereo`
 
@@ -729,7 +730,7 @@ class Stereo:
     right: Array
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/sensors.py#L89)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/sensors.py#L89)
 
 ### `Imu`
 
@@ -740,7 +741,7 @@ class Imu:
     accel: Array
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/sensors.py#L95)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/sensors.py#L95)
 
 ### `Lidar`
 
@@ -752,7 +753,7 @@ class Lidar:
     rings: Array | None = None
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/sensors.py#L101)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/sensors.py#L101)
 
 ### `Gnss`
 
@@ -763,7 +764,7 @@ class Gnss:
     covariance: Array
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/sensors.py#L108)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/sensors.py#L108)
 
 ### `Events`
 
@@ -775,7 +776,7 @@ class Events:
     offsets_ns: Array
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/sensors.py#L114)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/sensors.py#L114)
 
 ### `Packet`
 
@@ -789,7 +790,7 @@ class Packet:
     def validate(self, rig: Rig) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/sensors.py#L125)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/sensors.py#L125)
 
 ### `SensorApproach`
 
@@ -800,7 +801,7 @@ class SensorApproach(Protocol):
     def close(self) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/sensors.py#L207)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/sensors.py#L207)
 
 ### `replay`
 
@@ -815,7 +816,7 @@ def replay(
 ) -> Iterator[Packet]: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/sensors.py#L213)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/sensors.py#L213)
 
 ### `RGBBridge`
 
@@ -833,7 +834,7 @@ class RGBBridge:
     def close(self) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/sensors.py#L237)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/sensors.py#L237)
 
 ## `slam_lab.streams.tum`
 
@@ -860,7 +861,7 @@ class TumRGBD:
     def reference(self) -> tuple[Array, Array]: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/streams/tum.py#L19)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/streams/tum.py#L19)
 
 ## `slam_lab.types`
 
@@ -881,7 +882,7 @@ class Frame:
     lidar: Array | None = None
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/types.py#L13)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/types.py#L13)
 
 ### `Reconstruction`
 
@@ -898,7 +899,7 @@ class Reconstruction:
     def validate(self, n: int) -> 'Reconstruction': ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/types.py#L25)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/types.py#L25)
 
 ### `GeometryModel`
 
@@ -911,4 +912,4 @@ class GeometryModel(Protocol):
     ) -> Reconstruction: ...
 ```
 
-[View source](https://github.com/johnhenning/slam-lab/blob/3c1e7abfd9e2972ec175f786a558b587ca871fee/src/slam_lab/types.py#L61)
+[View source](https://github.com/johnhenning/slam-lab/blob/e9c5e986867f833460d4d3f2209568c83fdfa036/src/slam_lab/types.py#L61)
