@@ -1,4 +1,4 @@
-"""Run the pinned LeRobot policy in a LIBERO simulation with no robot interfaces."""
+"""Run a pinned VLA policy in a LIBERO simulation with no robot interfaces."""
 
 import argparse
 import json
@@ -9,21 +9,28 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
+from policies import MODELS
+
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 
 def run(
-    task: int, seed: int, text: str | None, device: str, stream: bool, output: Path | None
+    task: int,
+    seed: int,
+    text: str | None,
+    device: str,
+    stream: bool,
+    output: Path | None,
+    model: str = "smolvla",
 ) -> None:
-    from policy import Policy
-    from prepare import REVISION
     from simulator import Simulator
 
     if output and output.exists():
         raise FileExistsError("Choose a fresh output file")
-    with closing(Simulator(task, seed)) as env:
+    spec = MODELS[model]
+    with closing(Simulator(task, seed, spec.mode)) as env:
         obs = env.reset()
         prompt = env.task if text is None else text.strip()
         if not prompt or len(prompt) > 180 or not prompt.isprintable():
@@ -37,7 +44,11 @@ def run(
         while True:
             frame = env.frame()
             frame.update(
-                inference_ms=inference, revision=REVISION, backend="LIBERO + " + device.upper()
+                model=model,
+                decision=spec.label if env.tick else "Observe",
+                inference_ms=inference,
+                revision=spec.revision,
+                backend="LIBERO + " + device.upper(),
             )
             if output:
                 frames.append(frame)
@@ -60,7 +71,11 @@ def run(
                 break
             if not pending:
                 if policy is None:
-                    policy = Policy(seed, device)
+                    policy = spec.load(seed, device)
+                    # Preserve the original Mac and CPU rollout RNG stream. CUDA
+                    # comparisons restart the policy RNG after loading, as in benchmark.py.
+                    if device == "cuda":
+                        policy.reset(seed)
                 before = perf_counter()
                 pending = list(policy.chunk(obs, prompt))
                 inference = (perf_counter() - before) * 1000
@@ -74,7 +89,9 @@ def run(
             text=prompt,
             seed=seed,
             device=device,
-            revision=REVISION,
+            model=model,
+            control_mode=spec.mode,
+            revision=spec.revision,
             steps=env.tick,
             seconds=perf_counter() - start,
             success=env.success,
@@ -94,16 +111,21 @@ def main() -> None:
         import torch
 
         device = "mps" if torch.backends.mps.is_available() else "cpu"
-        run(req["task"], req["seed"], req["text"], device, True, None)
+        if os.environ.get("ROBOLAB_VLA_CUDA") == "1":
+            if not torch.cuda.is_available():
+                raise RuntimeError("Testbench CUDA unavailable")
+            device = "cuda"
+        run(req["task"], req["seed"], req["text"], device, True, None, req.get("model", "smolvla"))
         return
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", choices=MODELS, default="smolvla")
     parser.add_argument("--task", type=int, choices=range(10), default=0)
     parser.add_argument("--seed", type=int, default=41)
     parser.add_argument("--text", help="Defaults to the chosen scene's objective")
     parser.add_argument("--device", choices=("cpu", "mps", "cuda"), default="cpu")
     parser.add_argument("--output", type=Path, help="Fresh local JSON file with both camera views")
     args = parser.parse_args()
-    run(args.task, args.seed, args.text, args.device, False, args.output)
+    run(args.task, args.seed, args.text, args.device, False, args.output, args.model)
 
 
 if __name__ == "__main__":

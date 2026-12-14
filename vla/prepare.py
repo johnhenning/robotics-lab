@@ -1,6 +1,8 @@
 """Cache pinned public SmolVLA weights and tokenizer locally. No credentials or Hub writes."""
 
+import argparse
 from hashlib import file_digest
+from importlib import import_module
 from pathlib import Path
 
 from huggingface_hub import snapshot_download
@@ -43,8 +45,17 @@ def assets(*, offline: bool = True) -> tuple[Path, Path]:
 
 
 if __name__ == "__main__":
+    from policies import MODELS
     from simulator import prepare_scene
 
-    assets(offline=False)
+    parser = argparse.ArgumentParser(description="Prepare one or more pinned LIBERO policies")
+    parser.add_argument("--models", choices=MODELS, nargs="+", default=["smolvla"])
+    args = parser.parse_args()
     prepare_scene(offline=False)
-    print(f"Ready for offline inference with {POLICY} at {REVISION}")
+    for name in args.models:
+        spec = MODELS[name]
+        if name == "smolvla":
+            assets(offline=False)
+        else:
+            import_module(spec.module).prepare()
+        print(f"Ready for offline inference with {spec.label} at {spec.revision}")
