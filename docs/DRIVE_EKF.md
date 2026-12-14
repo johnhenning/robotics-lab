@@ -69,3 +69,39 @@ runs also met the 4 cm reference tolerance. EKF position RMSE was lower for
 all 100 pairs. These are deterministic development fixtures with matching
 noise models and correlated time samples. They provide no evidence of
 hardware performance, real-time throughput or calibrated field uncertainty.
+
+## Optional confidence-aware stopping
+
+Add `--confidence` to run a third variant alongside the original two.
+The landmark EKF continues pure pursuit until estimated goal distance
+plus the longest radius of its nominal 95% XY error ellipse fits within
+4 cm. For XY covariance P this radius is
+`sqrt(-2 * log(0.05) * largest_eigenvalue(P))`. The controller uses only
+the estimate, covariance and path. If the estimated gap reaches 1 mm
+while uncertainty remains too high, it holds for more observations.
+Unresolved runs still end at 450 ticks. The default distance rule is unchanged.
+
+```sh
+mkdir -p reports
+uv run --locked --with ../control-lab --with ../robotics-belief \
+  python examples/drive_ekf.py --check --confidence --seeds $(seq 0 49) $(seq 100 149) \
+  > reports/confidence.jsonl
+```
+
+Each pair shares the same initial pose and noise streams. Counts below use
+true terminal distance for scoring after the controller stops. Each seed
+group contains 50 trials per path. All completed on estimated arrival.
+
+| Seeds | Path | Distance rule ≤4 cm | Confidence rule ≤4 cm | Extra mean time (s) |
+|---|---|---:|---:|---:|
+| 0–49 | Straight | 26/50 | 50/50 | 0.254 |
+| 0–49 | Arc | 21/50 | 50/50 | 0.348 |
+| 100–149 | Straight | 25/50 | 50/50 | 0.244 |
+| 100–149 | Arc | 24/50 | 49/50 | 0.325 |
+
+Across the 200 paired EKF trials, the mean true terminal gap fell from
+39.56 mm to 22.48 mm. The additional motion took 0.293 simulated seconds
+on average. Arc seed 142 stopped 42.40 mm from the target. A nominal
+single-tick ellipse provides no guarantee at a data-dependent stopping
+time. These synthetic results assume correctly identified landmarks and
+the specified noise model. They do not establish real-world reliability.
