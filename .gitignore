@@ -23,3 +23,7 @@ mlruns/
 website/node_modules/
 website/.docusaurus/
 website/.cache/
+
+# Native binding build outputs
+*.so
+*.pyd

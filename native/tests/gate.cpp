@@ -118,6 +118,7 @@ void purge() {
         gate.enqueue(3 * dt, side, scan, false);
         assert(a.velocity == side);
         gate.intervene(forward, true);
+        gate.intervene(forward, false);  // Cannot resume from an invalidated scan.
         assert(a.source == "manual" && a.reason == "scene-edit" && a.velocity == stop);
         gate.enqueue(4 * dt, forward, scan, false);
         assert(a.request == stop && a.velocity == stop);

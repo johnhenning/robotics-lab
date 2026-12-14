@@ -25,7 +25,7 @@ class AuditPlanner(Planner):
 
 
 def main() -> None:
-    episode = Episode("crossing", 925, obstacle="seeded")
+    episode = Episode("crossing", 925, obstacle="seeded", backend="python")
     try:
         planner = AuditPlanner()
         episode.agent.planner = planner

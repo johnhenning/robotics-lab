@@ -8,6 +8,7 @@ from unittest.mock import Mock
 
 import numpy as np
 from navigation import Episode, trial
+from reasoning_lab.agent import PolicyBudgetExhausted
 from robotics_viz.studio import Library, Session
 from worker import local
 
@@ -58,6 +59,11 @@ def check_injection() -> None:
         perturbed = Episode("changed", 41, reasoning="agent", backend=backend)
         try:
             agent = episode.agent
+            if native:
+                assert type(agent.pipeline).__module__ == "robolab_warehouse"
+                assert episode.gate is None
+                assert any(episode.step()["action"])
+                continue
             parts = agent.components
             for stage in (
                 parts.belief,
@@ -153,8 +159,36 @@ def check_scores() -> None:
     assert not {"call_index", *scores} & run["summary"]["model"].keys()
 
 
+def check_callback_failures() -> None:
+    for result, reason in (
+        (PolicyBudgetExhausted(), "Policy budget exhausted, using lookahead"),
+        (ValueError("fixture"), "Policy failed"),
+        ("turn", "Invalid policy choice"),
+    ):
+        policy = Mock(provider="injected", side_effect=[result])
+        policy.snapshot.return_value = dict(provider="injected", name="fixture")
+        episode = Episode("changed", 41, reasoning="model", model_policy=policy)
+        try:
+            for _ in range(100):
+                frame = episode.step()
+                if policy.called:
+                    event = frame["agent"]
+                    assert event["reason"] == reason
+                    assert event["options"] == ["hold", "replan"]
+                    if isinstance(result, PolicyBudgetExhausted):
+                        costs = event["evidence"]["costs"]
+                        assert event["action"] == min(costs, key=costs.__getitem__)
+                    else:
+                        assert event["action"] == "hold" and not any(frame["action"])
+                    break
+            policy.assert_called_once()
+        finally:
+            episode.close()
+
+
 if __name__ == "__main__":
     check_injection()
     check_session()
     check_observations()
     check_scores()
+    check_callback_failures()

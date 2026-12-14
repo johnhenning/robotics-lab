@@ -88,13 +88,20 @@ localization decision. A margin of 0.2 m or more requests relocalization
 and stops automatic motion. The simulator reference enters the NEES
 evaluation after the request is computed.
 
-The C++ path uses seven packages for pose and covariance, tracking and
-mapping, forecasting, route selection, lookahead costs, velocity control
-and supervision. Python assembles a new set of components per episode
-and handles behavior state, interactive escapes, diagnostics and model
-calls. Both paths keep MuJoCo, Rust transport and the paced dispatcher.
-The Python selection keeps the reference algorithms available. Missing
-native modules raise an error instead of silently changing the run.
+The default warehouse runner submits one observation to the C++
+[pipeline](https://github.com/johnhenning/robotics-lab/blob/main/native/include/warehouse/pipeline.hpp).
+Registration, belief, tracking, mapping, forecasts, interactive routing,
+lookahead, velocity control, supervision and shadow diagnostics exchange
+native data directly. The binding releases the Python interpreter lock
+until it returns a trace and the gated command for the next physics step.
+A manual intervention can replace that command before the next step.
+
+Python configures each episode, drives the MuJoCo fixture and Rust
+transport, scores against the reference and records the result. Selecting
+a model explicitly adds a Python callback only at eligible detour choices.
+The classical controller has no Python callback inside the pipeline.
+The reference backend keeps the original Python algorithms available.
+A missing native module raises an error when C++ is selected.
 
 From the parent workspace with the integration environment installed, run
 
@@ -105,9 +112,13 @@ uv run robotics-lab/examples/check_uncertain_crossing.py --backend both
 
 The first command checks agreement frame by frame and measures unpaced
 processing time. On the Mac mini, each backend completed eight runs and
-3,216 measured frames. Median handler time was 0.77 ms for C++ and 1.75 ms
-for Python. The p95 values were 0.94 and 1.95 ms. These times exclude
-dispatch and network latency. The second command changes sensor noise,
+3,216 measured frames. Median handler time was 0.23 ms for C++ and 1.74 ms
+for Python. The p95 values were 0.26 and 1.95 ms. These times exclude
+dispatch and network latency. In two separate paced runs at 30 Hz, both
+implementations met all 807 frame deadlines. Four Python callbacks and
+zero C++ callbacks exceeded the 15 ms processing budget.
+
+The second command changes sensor noise,
 dropout, delays and pallet positions in 11 cases. On each backend five
 reached the goal, five timed out with partial observations and the fully
 blind cart stayed parked. No contact occurred in this set.
@@ -116,6 +127,34 @@ From the integration checkout, append `--backend python` to
 `uv run robolab simulate` or to the model mission command below.
 The selected backend travels in the run configuration and each new
 warehouse frame. Older recordings may lack that field.
+
+### Extend the warehouse loop
+
+Each package owns its algorithm headers. The integration checkout builds
+`native/` against the adjacent repositories with C++20 and pybind11.
+Start in `native/include/warehouse/pipeline.hpp` for the call order,
+`sensing.hpp` for observation processing and `gate.hpp` for delayed
+commands. Add a configurable method to `WAREHOUSE_METHODS` in
+`src/robotics_lab/warehouse.py`, its native implementation to the owning
+package and its Python reference to the matching component. Update the
+Studio control labels in robotics-viz. Keep simulator truth outside
+`Pipeline::step`.
+
+From the parent workspace, rebuild after editing sibling headers and run
+the standalone C++ tests and the full trace comparison.
+
+```sh
+uv sync --reinstall-package robolab-warehouse
+sh robotics-lab/native/check.sh
+uv run robotics-lab/examples/check_native.py
+```
+
+The comparison blocks imports of the individual extension modules and
+pairs the two implementations on the same seeds, manual overrides,
+geometry edits, sensor loss and stale commands. It checks decision
+evidence, commanded and applied velocities, and diagnostic values.
+
+### Run a separate benchmark
 
 **Benchmark only** runs a separate seeded CPU experiment for the current
 page. Choose a package, check methods and select **Run comparison**. The

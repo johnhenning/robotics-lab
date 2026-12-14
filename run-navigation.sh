@@ -7,7 +7,7 @@ if [ -f ../robotics-safety/pyproject.toml ]; then
 else
   set -- python examples/navigation.py "$@"
 fi
-uv run --locked --with ../robotics-core/native --with ../robotics-runtime \
+uv run --locked --with ./native --with ../robotics-core/native --with ../robotics-runtime \
  --with ../robotics-core --with ../robotics-sim --with ../robotics-belief \
  --with ../perception-lab --with ../prediction-lab --with-editable ../reasoning-lab \
  --with ../control-lab --with ../motion-planning-lab "$@"
