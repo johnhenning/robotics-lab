@@ -471,6 +471,68 @@ uv run python robotics-lab/examples/benchmark_bodies.py reports/ramp.json \
   --tasks humanoid --humanoid-policies tqc tqc-ramp --start 1501 --count 150
 ```
 
+### Test stance and recovery
+
+In **Control**, select **Mac mini**, then **Ant** or **Humanoid**.
+Pick a controller and a seed. Choose the surface friction and payload,
+then load the episode. Keep that seed when switching policies. Save each
+run before resetting. Use the timeline to compare forward and lateral
+travel, contact count and cumulative motor command RMS. RMS measures
+the size of the commands, not energy consumption.
+
+- **Ant** has a **Stride** option for higher effort. Start at 60%.
+  It combines a periodic gait with feedback from yaw, yaw rate, filtered
+  lateral velocity and integrated lateral motion. At 80% it can drift
+  farther and fall more often on standard ground.
+- **Humanoid** offers **TQC · Soft start**, which rotates the observation
+  frame gradually over 100 calls and scales the first ten actions by 0.8.
+  Use **TQC · Mirror recovery** for the same start with a reflex. Below
+  −0.85 m/s of observed lateral velocity it reflects the input and action
+  coordinates for the rest of the episode. An initial −0.10 rad heading
+  correction decays by 3% per call. The switch can increase drift.
+- **TQC · Payload compensation** uses the simulator's observed torso
+  mass to correct the inertial and velocity inputs before heading ramp
+  inference, then scales and clips the commands. This assumes the stock
+  model and access to its mass channel. A physical sensor is not implied.
+
+Friction changes the sliding coefficient on both sides of the contact.
+Ballast is a fraction of unloaded mass centered on the torso. These
+settings take effect before reset. A Humanoid impulse acts along world Y
+for one environment step at step 40 (frame 20). Check **Applied Y** to
+distinguish a delivered pulse from an early fall. Recovery means staying
+upright through 1,000 steps. The simulation ends at the first fall.
+Ant runs for up to 450 steps. All three TQC options reuse verified local
+weights. The C++ and Python implementations can diverge after contact.
+
+Run the following from a configured parent workspace. The first command
+requires no actor. Use fresh output paths. Add `--backend python` to
+run the reference implementations.
+
+```sh
+uv run python robotics-lab/examples/benchmark_conditions.py reports/ant60.json
+uv run python robotics-lab/examples/benchmark_conditions.py reports/ant80.json --ant-effort 0.8
+uv run python robotics-lab/examples/benchmark_conditions.py reports/load.json \
+  --tasks humanoid --humanoid-policies tqc-ramp tqc-soft tqc-ballast
+uv run python robotics-lab/examples/benchmark_conditions.py reports/recovery.json \
+  --start 9001 --count 64 --tasks humanoid --cases stock push-left push-right wide-reset slick \
+  --humanoid-policies tqc-soft tqc-mirror
+```
+
+The report records every seed, condition, termination, push and return.
+The first policy is the paired baseline. Compare saved and lost runs,
+then inspect drift and distance deltas on jointly completed pairs.
+Time measurements exclude reset, network, rendering and pacing.
+
+In local C++ runs on seeds 8001–8032, Ant at 60% effort with friction 0.4
+and 10% ballast averaged 15.14 m absolute lateral displacement with heading
+feedback and 0.38 m with stride. Both finished all 32 runs. Humanoid with
+10% ballast at friction 1 finished 0/32 with heading ramp and 31/32 with
+payload compensation. At friction 0.4 the corresponding counts were 0 and 28.
+On seeds 9001–9064 with a −15 N·s push, soft start finished 8/64 and mirror
+recovery finished 58/64. On the seven seeds both finished, mirror increased
+mean absolute lateral displacement by 2.16 m. Both finished all 64 without
+a push and all 64 with a +15 N·s push on the standard surface.
+
 ### Reproduce a body experiment
 
 Use the parent workspace with the integration environment installed.

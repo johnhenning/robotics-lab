@@ -48,6 +48,7 @@ def main() -> None:
             supervision=True,
             body_controls=True,
             heading_control=True,
+            body_trials=True,
         )
         for delay, reason in ((3, "accepted"), (4, "invalid-age")):
             run = Episode("original", 41, delay=delay)
@@ -82,6 +83,24 @@ def main() -> None:
             session.reset(body, 41, options=DEFAULTS)
             session.advance()
             assert session.frames[-1]["segments"] and session.frames[-1]["steps"] > 0
+        session.reset(
+            "ant",
+            609,
+            options={
+                **DEFAULTS,
+                "policy": "stride",
+                "effort": 0.6,
+                "friction": 0.4,
+                "payload": 0.1,
+                "backend": "cpp",
+            },
+        )
+        session.advance()
+        last = session.frames[-1]
+        assert last["control_rms"] > 0 and last["payload_kg"] > 0
+        meta = session.command(dict(op="save", generation=session.generation))
+        saved = library.read(meta["id"])
+        assert saved["frames"][-1]["friction"] == 0.4 and saved["meta"]["options"]["payload"] == 0.1
         for policy in available():
             session.reset("humanoid", 42, options={**DEFAULTS, "policy": policy})
             session.advance()
@@ -89,7 +108,7 @@ def main() -> None:
             assert f["steps"] == 2 and f["decision"] == policy and f["actor_sha256"]
             # Regression check for normalization, actuator scaling, and both substeps.
             assert math.isclose(f["episode_return"], f["reward"])
-            if policy in ("tqc", "tqc-ramp"):
+            if policy in ("tqc", "tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror"):
                 while not session.frames[-1]["done"]:
                     session.advance()
                 f = session.frames[-1]

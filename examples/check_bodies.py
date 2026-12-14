@@ -13,7 +13,15 @@ from unittest.mock import patch
 
 import numpy as np
 import worker
-from policies import DIGESTS, REVISIONS, Actor, available, ramp_observation
+from policies import (
+    DIGESTS,
+    REVISIONS,
+    Actor,
+    available,
+    compensate_ballast,
+    mirror_observation,
+    ramp_observation,
+)
 from worker import Body, Record
 
 
@@ -29,6 +37,14 @@ def reject_invalid() -> None:
         ("swimmer", {"effort": -0.01}),
         ("ant", {"effort": 1.01}),
         ("ant", {"effort": True}),
+        ("ant", {"impulse_y": 1}),
+        ("ant", {"payload": -1}),
+        ("ant", {"friction": float("nan")}),
+        ("swimmer", {"payload": 0.1}),
+        ("humanoid", {"policy": "stride"}),
+        ("humanoid", {"reset_noise": float("inf")}),
+        ("humanoid", {"impulse_y": True}),
+        ("humanoid", {"impulse_y": 31}),
         ("ant", {"effort": "0.3"}),
         ("humanoid", {"effort": float("nan")}),
     ):
@@ -60,7 +76,7 @@ def check_ramp() -> None:
         checkpoint = Path(folder) / "humanoid-tqc"
         checkpoint.mkdir()
         np.savez(checkpoint / "actor.npz", invalid=np.zeros(1))
-        assert available() == ["tqc", "tqc-ramp"]
+        assert available() == ["tqc", "tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror"]
         with np.testing.assert_raises_regex(ValueError, "Unexpected actor weights"):
             Actor("tqc-ramp")
 
@@ -133,7 +149,7 @@ def rollout(mode: str, policy: str, backend: str) -> list[Record]:
 
 def compare(mode: str, policy: str) -> None:
     native, reference = (rollout(mode, policy, backend) for backend in ("cpp", "python"))
-    if policy == "tqc-ramp":
+    if policy in ("tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror"):
         for frames in (native, reference):
             end = frames[-1]
             assert end["actor_sha256"] == DIGESTS["tqc"] and end["revision"] == REVISIONS["tqc"]
@@ -151,6 +167,7 @@ def compare(mode: str, policy: str) -> None:
             "body",
             "forward_m",
             "lateral_m",
+            "control_rms",
             "reward",
             "episode_return",
         ):
@@ -169,9 +186,75 @@ def compare(mode: str, policy: str) -> None:
     )
 
 
+def check_conditions() -> None:
+    test = np.arange(348, dtype=float)
+    reflected = mirror_observation(test)
+    np.testing.assert_array_equal(reflected[[23, 8, 28, 45 + 3]], [-23, 12, -28, -48])
+    np.testing.assert_array_equal(mirror_observation(reflected), test)
+    options = dict(backend="python", policy="passive", effort=0.3)
+    with (
+        closing(Body("humanoid", 41, options)) as stock,
+        closing(Body("humanoid", 41, {**options, "payload": 0.1})) as loaded,
+    ):
+        observation = loaded.obs.copy()
+        corrected, gain = compensate_ballast(loaded.obs)
+        assert isclose(gain, 1.1)
+        np.testing.assert_allclose(corrected, stock.obs, atol=1e-10, rtol=0)
+        np.testing.assert_array_equal(observation, loaded.obs)
+    for backend in ("cpp", "python"):
+        with closing(
+            Body(
+                "ant",
+                609,
+                dict(backend=backend, policy="stride", effort=0.6, friction=0.4, payload=0.1),
+            )
+        ) as episode:
+            while not (frame := episode.step())["done"]:
+                assert frame["friction"] == 0.4 and frame["payload_kg"] > 0
+            assert frame["steps"] == 450 and frame["forward_m"] > 30
+            assert 0 < frame["control_rms"] <= 1
+        if "tqc-soft" not in available():
+            continue
+        # Same reset and push. Exact parity is only expected before the velocity trigger.
+        traces = []
+        for candidate in ("tqc-soft", "tqc-mirror"):
+            with closing(
+                Body(
+                    "humanoid",
+                    9001,
+                    dict(backend=backend, policy=candidate, effort=0.3, impulse_y=-15),
+                )
+            ) as episode:
+                traces.append([episode.step() for _ in range(22)])
+        assert all(x["body"] == y["body"] for x, y in zip(*traces, strict=True) if x["steps"] <= 40)
+        assert traces[0][-1]["body"] != traces[1][-1]["body"]
+        for policy, seed, load in (("tqc-soft", 4022, 0.0), ("tqc-ballast", 7201, 0.1)):
+            with closing(
+                Body(
+                    "humanoid", seed, dict(backend=backend, policy=policy, effort=0.3, payload=load)
+                )
+            ) as episode:
+                while not (frame := episode.step())["done"]:
+                    pass
+                assert frame["steps"] == 1000 and frame["forward_m"] > 50
+        with closing(
+            Body(
+                "humanoid", 41, dict(backend=backend, policy="tqc-soft", effort=0.3, impulse_y=-15)
+            )
+        ) as episode:
+            for step in range(0, 47, 2):
+                frame = episode.step()
+                assert frame["steps"] == step
+                assert frame["applied_y"] == (-15 if step == 40 else 0)
+                assert frame["impulse_y"] == -15
+                if episode.env is not None:
+                    assert not episode.env.unwrapped.data.xfrc_applied.any()
+
+
 if __name__ == "__main__":
     reject_invalid()
     check_ramp()
+    check_conditions()
     # A reproducible high-effort failure of the open-loop signal.
     for backend in ("cpp", "python"):
         for signal, expected in (("gait", "terminated"), ("heading", "timeout")):
@@ -188,6 +271,6 @@ if __name__ == "__main__":
             "pulse",
             "wave",
             *(available() if mode == "humanoid" else ["gait"]),
-            *(["heading"] if mode == "ant" else []),
+            *(["heading", "stride"] if mode == "ant" else []),
         ]:
             compare(mode, policy)

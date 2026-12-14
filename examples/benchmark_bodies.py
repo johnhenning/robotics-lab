@@ -19,16 +19,18 @@ type Record = dict[str, Any]
 
 
 def trial(
-    mode: str, policy: str, backend: str, seed: int, effort: float
+    mode: str, policy: str, backend: str, seed: int, effort: float, **conditions: float
 ) -> tuple[Record, list[float]]:
-    episode = Body(mode, seed, dict(policy=policy, backend=backend, effort=effort))
+    episode = Body(mode, seed, dict(policy=policy, backend=backend, effort=effort, **conditions))
     times = []
+    applied = 0.0
     try:
         frame = episode.step()
         while not frame["done"]:
             start = time.perf_counter_ns()
             frame = episode.step()
             times.append((time.perf_counter_ns() - start) / 1e6)
+            applied += frame["applied_y"]
         return dict(
             mode=mode,
             policy=policy,
@@ -37,6 +39,10 @@ def trial(
             effort=effort,
             steps=frame["steps"],
             outcome=frame["done"],
+            applied_y=applied,
+            payload_kg=frame.get("payload_kg"),
+            control_rms=frame["control_rms"],
+            conditions=conditions,
             reward=frame["episode_return"],
             forward_m=frame["forward_m"],
             lateral_m=abs(frame["lateral_m"]),
@@ -46,6 +52,28 @@ def trial(
         ), times
     finally:
         episode.close()
+
+
+def summarize(rows: list[Record], t: list[float]) -> Record:
+    mode, policy, backend, effort = (rows[0][k] for k in ("mode", "policy", "backend", "effort"))
+    return dict(
+        mode=mode,
+        policy=policy,
+        backend=backend,
+        effort=effort,
+        episodes=len(rows),
+        falls=sum(r["outcome"] == "terminated" for r in rows),
+        **{
+            k: fmean(r[k] for r in rows)
+            for k in ("steps", "reward", "forward_m", "lateral_m", "control_rms")
+        },
+        frames=len(t),
+        p50_ms=float(np.percentile(t, 50)),
+        p95_ms=float(np.percentile(t, 95)),
+        p99_ms=float(np.percentile(t, 99)),
+        worker_fps=1000 / fmean(t),
+        misses_30hz=sum(ms > 1000 / 30 for ms in t),
+    )
 
 
 def main() -> None:
@@ -79,7 +107,7 @@ def main() -> None:
     summaries: list[Record] = []
     for mode in args.tasks:
         policies = {
-            "ant": ("wave", "gait", "heading"),
+            "ant": ("wave", "gait", "heading", "stride"),
             "swimmer": ("wave", "gait"),
             "humanoid": args.humanoid_policies,
         }
@@ -95,24 +123,7 @@ def main() -> None:
                         elapsed[backend].extend(times)
                 for backend, rows in grouped.items():
                     t = elapsed[backend]
-                    summary = dict(
-                        mode=mode,
-                        policy=policy,
-                        backend=backend,
-                        effort=effort,
-                        episodes=len(rows),
-                        falls=sum(r["outcome"] == "terminated" for r in rows),
-                        **{
-                            k: fmean(r[k] for r in rows)
-                            for k in ("steps", "reward", "forward_m", "lateral_m")
-                        },
-                        frames=len(t),
-                        p50_ms=float(np.percentile(t, 50)),
-                        p95_ms=float(np.percentile(t, 95)),
-                        p99_ms=float(np.percentile(t, 99)),
-                        worker_fps=1000 / fmean(t),
-                        misses_30hz=sum(ms > 1000 / 30 for ms in t),
-                    )
+                    summary = summarize(rows, t)
                     summaries.append(summary)
                     print(json.dumps(summary, allow_nan=False), flush=True)
     report = dict(

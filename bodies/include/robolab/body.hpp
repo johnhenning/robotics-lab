@@ -41,6 +41,7 @@ struct Gait {
 struct Snapshot {
     int tick, steps, contacts;
     double t, dt, reward = 0, total, forward, lateral, inference_ms = 0;
+    double control_rms = 0, applied_y = 0;
     Point torso;
     std::vector<std::array<Point, 2>> segments;
     std::vector<double> radii;
@@ -62,6 +63,11 @@ class Body {
     std::optional<control_lab::Actor> actor_;
     std::vector<double> observation_;
     Gait gait_;
+    double filtered_vy_ = 0, estimated_y_ = 0;
+    bool mirrored_ = false;
+    double mirror_yaw_ = 0;
+    double impulse_y_ = 0, squared_ = 0;
+    int torso_ = -1;
 
     static mjModel *load(std::span<const unsigned char> bytes) {
         if (mj_version() != mjVERSION_HEADER)
@@ -72,13 +78,96 @@ class Body {
         return model;
     }
 
+    // Stock Humanoid-v5 with co-located torso ballast. Restore the reference
+    // center of mass for observed inertias and velocities before TQC scaling.
+    // Estimate added mass from the observation only. Return a motor gain.
+    static float compensate_ballast(std::span<double> obs) {
+        constexpr double torso = 8.907462370478262, total = 42.11603049212989;
+        if (obs.size() != 348)
+            throw std::invalid_argument("Expected Humanoid-v5 observation");
+        const double added = obs[54] - torso;
+        if (!(added >= -1e-9 && added <= total * 0.25 + 1e-9))
+            throw std::invalid_argument("Unexpected Humanoid torso mass");
+        if (added <= 1e-9)
+            return 1.f;
+        const double scale = torso / obs[54];
+        // New relative position = observed position + (loaded COM - reference COM).
+        const double shift = added / total / obs[54];
+        const double x = shift * obs[51], y = shift * obs[52], z = shift * obs[53];
+        for (int i = 45; i < 175; i += 10) {
+            const double sx = obs[i + 6], sy = obs[i + 7], sz = obs[i + 8], m = obs[i + 9];
+            obs[i] += 2 * (y * sy + z * sz) + m * (y * y + z * z);
+            obs[i + 1] += 2 * (x * sx + z * sz) + m * (x * x + z * z);
+            obs[i + 2] += 2 * (x * sx + y * sy) + m * (x * x + y * y);
+            obs[i + 3] -= x * sy + y * sx + m * x * y;
+            obs[i + 4] -= x * sz + z * sx + m * x * z;
+            obs[i + 5] -= y * sz + z * sy + m * y * z;
+            obs[i + 6] += m * x;
+            obs[i + 7] += m * y;
+            obs[i + 8] += m * z;
+        }
+        for (int i = 45; i < 55; ++i)
+            obs[i] *= scale;
+        for (int i = 175; i < 253; i += 6) {
+            obs[i + 3] -= obs[i + 1] * z - obs[i + 2] * y;
+            obs[i + 4] -= obs[i + 2] * x - obs[i] * z;
+            obs[i + 5] -= obs[i] * y - obs[i + 1] * x;
+        }
+        return static_cast<float>(1. + added / total);
+    }
+
+    // Humanoid-v5 has opposite left/right hip axes and shoulder angle conventions.
+    // The first two abdominal joints are reversed in actuator order.
+    static void mirror_joints(std::span<double> joints, bool actuators) {
+        if (joints.size() != 17)
+            throw std::invalid_argument("Expected 17 Humanoid-v5 joints");
+        std::swap_ranges(joints.begin() + 3, joints.begin() + 7, joints.begin() + 7);
+        std::swap_ranges(joints.begin() + 11, joints.begin() + 14, joints.begin() + 14);
+        for (int i : {actuators ? 1 : 0, 2, 11, 12, 14, 15})
+            joints[i] = -joints[i];
+    }
+
+    // Reflect across the XZ plane. Polar vectors flip Y and axial vectors flip X,Z.
+    void update_mirror(std::span<double> obs) {
+        if (obs.size() != 348)
+            throw std::invalid_argument("Expected Humanoid-v5 observation");
+        if (!mirrored_) {
+            if (obs[23] >= -0.85)
+                return;
+            mirrored_ = true;
+            mirror_yaw_ = -0.10;
+        }
+        for (int i : {2, 4, 23, 25, 27})
+            obs[i] = -obs[i];
+        for (int i : {5, 28, 253})
+            mirror_joints(obs.subspan(i, 17), false);
+        for (int start : {45, 175, 270}) {
+            const int width = start == 45 ? 10 : 6;
+            auto first = obs.begin() + start;
+            std::swap_ranges(first + 3 * width, first + 6 * width, first + 6 * width);
+            std::swap_ranges(first + 9 * width, first + 11 * width, first + 11 * width);
+            for (int i = 0; i < 13; ++i) {
+                auto block = first + i * width;
+                if (width == 10) {
+                    for (int j : {3, 5, 7}) // XY, YZ, first moment Y
+                        block[j] = -block[j];
+                } else {
+                    for (int j : {0, 2, 4}) // angular/linear velocity or torque/force
+                        block[j] = -block[j];
+                }
+            }
+        }
+    }
+
     // Experimental virtual heading in the Humanoid-v5 observation basis.
     // Never alter simulator state or reference scoring. t is the 1-based
     // policy call index, independent of the Studio rendering stride.
-    static void rotate_observation(std::span<double> obs, int t) {
+    static void rotate_observation(std::span<double> obs, int t, bool soft, double offset) {
         if (obs.size() != 348)
             throw std::invalid_argument("Expected Humanoid-v5 observation");
-        const double yaw = -0.198 * std::min(1., t / 200.);
+        const double p = std::min(1., t / 100.);
+        const double yaw =
+            soft ? -0.22 * ((3. - 2. * p) * p * p) + offset : -0.198 * std::min(1., t / 200.);
         const double c = std::cos(yaw), s = std::sin(yaw);
         const double a = std::cos(yaw / 2), b = std::sin(yaw / 2);
         const auto rotate = [&](int i) {
@@ -92,7 +181,7 @@ class Body {
         obs[2] = a * x - b * y;
         obs[3] = a * y + b * x;
         obs[4] = a * z + b * w;
-        rotate(22);  // root linear velocity
+        rotate(22); // root linear velocity
         for (int i = 45; i < 175; i += 10) {
             const double xx = obs[i], yy = obs[i + 1], xy = obs[i + 3];
             obs[i] = c * c * xx + s * s * yy - 2 * c * s * xy;
@@ -101,8 +190,10 @@ class Body {
             rotate(i + 4); // XZ and YZ
             rotate(i + 6); // first moments
         }
-        for (int i = 175; i < 253; i += 3) rotate(i); // body velocities
-        for (int i = 270; i < 348; i += 3) rotate(i); // external forces and moments
+        for (int i = 175; i < 253; i += 3)
+            rotate(i); // body velocities
+        for (int i = 270; i < 348; i += 3)
+            rotate(i); // external forces and moments
     }
 
     void control(Snapshot &f) {
@@ -111,21 +202,47 @@ class Body {
         if (actor_) {
             const auto begin = Clock::now();
             // Each observation is consumed once and replaced after mj_step.
-            if (policy_ == "tqc-ramp")
-                rotate_observation(observation_, steps_ + 1);
+            const bool mirror = policy_ == "tqc-mirror";
+            const bool soft = policy_ == "tqc-soft" || mirror;
+            const bool ballast = policy_ == "tqc-ballast";
+            const float gain = ballast ? compensate_ballast(observation_) : 1.f;
+            if (mirror)
+                update_mirror(observation_);
+            if (policy_ == "tqc-ramp" || soft || ballast)
+                rotate_observation(observation_, steps_ + 1, soft, mirror_yaw_);
             auto action = actor_->action(observation_);
+            if (mirrored_) {
+                mirror_joints(action, true);
+                mirror_yaw_ *= 0.97;
+            }
+            if (gain > 1.f)
+                for (double &u : action)
+                    u = std::clamp(static_cast<float>(u) * gain, -0.4f, 0.4f);
+            if (soft && steps_ < 10)
+                for (auto &u : action)
+                    u *= 0.8;
             std::copy(action.begin(), action.end(), d->ctrl);
             f.inference_ms +=
                 std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
             return;
         }
+        const bool stride = policy_ == "stride";
         double correction = 0;
-        if (policy_ == "heading") {
+        if (policy_ == "heading" || stride) {
             // Ant-v5 excludes world X and Y. Read only orientation and body z rate.
             const auto &o = observation_;
             const double w = o[1], x = o[2], y = o[3], z = o[4];
             const double yaw = std::atan2(2 * (w * z + x * y), w * w + x * x - y * y - z * z);
-            correction = effort_ * std::clamp(0.8 * yaw + 0.03 * o[18], -0.1, 0.1);
+            if (stride) {
+                // Integrate observed Y velocity. The controller never sees evaluator coordinates.
+                filtered_vy_ += 0.2 * (o[14] - filtered_vy_);
+                estimated_y_ += metrics_.dt() * o[14];
+                const double error = 0.8 * yaw + 0.03 * 0.36844908865500414 * o[18] +
+                                     0.25 * filtered_vy_ + 0.2 * estimated_y_;
+                correction = effort_ * 1.2046776118351596 * std::clamp(error, -0.1, 0.1);
+            } else {
+                correction = effort_ * std::clamp(0.8 * yaw + 0.03 * o[18], -0.1, 0.1);
+            }
         }
         const double angle = 2 * std::numbers::pi * gait_.frequency * d->time;
         for (int i = 0; i < m->nu; ++i) {
@@ -134,10 +251,10 @@ class Body {
                 signal = std::sin(2 * std::numbers::pi * d->time + i * 0.8);
             if (policy_ == "pulse")
                 signal = i == 0 && d->time < 0.15;
-            if (policy_ == "gait" || policy_ == "heading")
+            if (policy_ == "gait" || policy_ == "heading" || stride)
                 signal = gait_.bias[i] + gait_.amplitude[i] * std::sin(angle + gait_.phase[i]);
             d->ctrl[i] = signal * effort_ * m->actuator_ctrlrange[2 * i + 1];
-            if (policy_ == "heading" && i % 2 == 0)
+            if ((policy_ == "heading" || stride) && i % 2 == 0)
                 d->ctrl[i] += correction;
         }
     }
@@ -166,7 +283,7 @@ class Body {
   public:
     Body(const std::string &task, std::span<const unsigned char> bytes,
          std::span<const double> state, std::span<const double> observation,
-         const std::string &policy, double effort, Tensors tensors, Gait gait)
+         const std::string &policy, double effort, Tensors tensors, Gait gait, double impulse_y = 0)
         : model_(load(bytes), mj_deleteModel), metrics_(task, model_.get()),
           data_(mj_makeData(model_.get()), mj_deleteData), policy_(policy), effort_(effort),
           observation_(observation.begin(), observation.end()), gait_(std::move(gait)) {
@@ -179,16 +296,27 @@ class Body {
             !std::all_of(state.begin(), state.end(), [](double x) { return std::isfinite(x); }))
             throw std::invalid_argument("Invalid initial state");
         mj_setState(model_.get(), data_.get(), state.data(), mjSTATE_INTEGRATION);
+        if (!std::isfinite(impulse_y) || std::abs(impulse_y) > 30 ||
+            (impulse_y != 0 && task != "humanoid"))
+            throw std::invalid_argument("Unsupported lateral impulse");
+        if (impulse_y != 0) {
+            torso_ = mj_name2id(model_.get(), mjOBJ_BODY, "torso");
+            if (torso_ < 1)
+                throw std::invalid_argument("Expected a torso");
+            impulse_y_ = impulse_y;
+        }
         start_ = data_->qpos[0];
         start_y_ = data_->qpos[1];
-        if (policy == "tqc" || policy == "tqc-ramp" || policy == "ppo") {
+        if (policy == "tqc" || policy == "tqc-ramp" || policy == "tqc-soft" ||
+            policy == "tqc-ballast" || policy == "tqc-mirror" || policy == "ppo") {
             if (task != "humanoid")
                 throw std::invalid_argument("Expected Humanoid actor");
-            actor_.emplace(policy == "tqc-ramp" ? "tqc" : policy, std::move(tensors));
-        } else if (policy == "gait" || policy == "heading") {
-            if (policy == "heading" && (task != "ant" || observation_.size() != 105 ||
-                                        !std::all_of(observation_.begin(), observation_.end(),
-                                                     [](double x) { return std::isfinite(x); })))
+            actor_.emplace(policy == "ppo" ? "ppo" : "tqc", std::move(tensors));
+        } else if (policy == "gait" || policy == "heading" || policy == "stride") {
+            if ((policy == "heading" || policy == "stride") &&
+                (task != "ant" || observation_.size() != 105 ||
+                 !std::all_of(observation_.begin(), observation_.end(),
+                              [](double x) { return std::isfinite(x); })))
                 throw std::invalid_argument("Expected a finite Ant-v5 observation");
             if (task == "humanoid")
                 throw std::invalid_argument("No periodic Humanoid gait");
@@ -209,11 +337,22 @@ class Body {
         if (tick_ > 0) {
             for (int i = 0; i < stride_; ++i) {
                 control(f);
+                for (int j = 0; j < m->nu; ++j)
+                    squared_ += d->ctrl[j] * d->ctrl[j];
+                // Deliver an external impulse for one environment step (all physics substeps).
+                // The controller only observes its consequences on the following step.
+                const bool push = steps_ == 39 && impulse_y_ != 0;
+                if (push) {
+                    d->xfrc_applied[6 * torso_ + 1] = impulse_y_ / metrics_.dt();
+                    f.applied_y = impulse_y_;
+                }
                 const double before = metrics_.progress(d);
                 for (int j = 0; j < metrics_.frame_skip(); ++j)
                     mj_step(m, d);
                 mj_rnePostConstraint(m, d);
                 auto result = metrics_.evaluate(d, before);
+                if (push)
+                    d->xfrc_applied[6 * torso_ + 1] = 0;
                 observation_ = std::move(result.observation);
                 f.reward += result.reward;
                 ++steps_;
@@ -233,6 +372,8 @@ class Body {
         f.t = d->time;
         f.dt = stride_ * metrics_.dt();
         f.total = total_;
+        if (steps_)
+            f.control_rms = std::sqrt(squared_ / (steps_ * m->nu));
         f.forward = d->qpos[0] - start_;
         f.lateral = d->qpos[1] - start_y_;
         return f;
