@@ -6,12 +6,14 @@ differences back into contact dynamics, so later traces can legitimately diverge
 
 import json
 from contextlib import closing
-from math import isclose
+from math import cos, isclose, sin
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import numpy as np
 import worker
-from policies import DIGESTS, available
+from policies import DIGESTS, REVISIONS, Actor, available, ramp_observation
 from worker import Body, Record
 
 
@@ -20,6 +22,7 @@ def reject_invalid() -> None:
         ("ant", {"backend": "gpu"}),
         ("ant", {"policy": "unknown"}),
         ("swimmer", {"policy": "tqc"}),
+        ("ant", {"policy": "tqc-ramp"}),
         ("ant", {"policy": "ppo"}),
         ("humanoid", {"policy": "gait"}),
         ("swimmer", {"policy": "heading"}),
@@ -34,6 +37,32 @@ def reject_invalid() -> None:
                 raise AssertionError(f"Unexpectedly accepted {mode} {change}")
         except ValueError:
             pass
+
+
+def check_ramp() -> None:
+    """Check frame rotation and checkpoint selection even without local weights."""
+    obs = np.zeros(348)
+    obs[[1, 22, 45, 49, 51, 175, 270]] = 1
+    obs[[6, 26, 253]] = 2
+    original = obs.copy()
+    for step, angle in ((1, -0.00099), (100, -0.099), (200, -0.198), (201, -0.198)):
+        rotated = ramp_observation(obs, step)
+        np.testing.assert_allclose(rotated[1:5], [cos(angle / 2), 0, 0, sin(angle / 2)])
+        for i in (22, 49, 51, 175, 270):
+            np.testing.assert_allclose(rotated[i : i + 2], [cos(angle), sin(angle)])
+        np.testing.assert_allclose(
+            rotated[45:49], [cos(angle) ** 2, sin(angle) ** 2, 0, cos(angle) * sin(angle)]
+        )
+        np.testing.assert_array_equal(rotated[[6, 26, 253]], [2, 2, 2])
+    np.testing.assert_array_equal(obs, original)
+    with TemporaryDirectory() as folder, patch("policies.directory", return_value=Path(folder)):
+        assert available() == []
+        checkpoint = Path(folder) / "humanoid-tqc"
+        checkpoint.mkdir()
+        np.savez(checkpoint / "actor.npz", invalid=np.zeros(1))
+        assert available() == ["tqc", "tqc-ramp"]
+        with np.testing.assert_raises_regex(ValueError, "Unexpected actor weights"):
+            Actor("tqc-ramp")
 
 
 def native_step(body: Body) -> Record:
@@ -68,6 +97,7 @@ def rollout(mode: str, policy: str, backend: str) -> list[Record]:
             else:
                 assert f["steps"] == f["reward"] == f["forward_m"] == f["t"] == 0
             if policy in DIGESTS:
+                assert f["revision"] == REVISIONS[policy]
                 assert f["actor_sha256"] == DIGESTS[policy] and f["inference_ms"] >= 0
             else:
                 assert "inference_ms" not in f
@@ -103,6 +133,12 @@ def rollout(mode: str, policy: str, backend: str) -> list[Record]:
 
 def compare(mode: str, policy: str) -> None:
     native, reference = (rollout(mode, policy, backend) for backend in ("cpp", "python"))
+    if policy == "tqc-ramp":
+        for frames in (native, reference):
+            end = frames[-1]
+            assert end["actor_sha256"] == DIGESTS["tqc"] and end["revision"] == REVISIONS["tqc"]
+            # Seed 41 smoke test. Both controllers must advance, not just stop drifting.
+            assert end["steps"] == 1000 and end["forward_m"] > 60 and abs(end["lateral_m"]) < 4
     learned = policy in DIGESTS
     count = 5 if learned else 12
     assert min(len(native), len(reference)) >= count
@@ -135,6 +171,7 @@ def compare(mode: str, policy: str) -> None:
 
 if __name__ == "__main__":
     reject_invalid()
+    check_ramp()
     # A reproducible high-effort failure of the open-loop signal.
     for backend in ("cpp", "python"):
         for signal, expected in (("gait", "terminated"), ("heading", "timeout")):
