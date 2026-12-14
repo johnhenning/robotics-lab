@@ -5,7 +5,9 @@ from navigation import trial
 
 def main() -> None:
     for guidance, expected in (("local", "contact"), ("interactive", "goal")):
-        record = trial("crossing", 503, False, guidance=guidance, obstacle="seeded")
+        record = trial(
+            "crossing", 503, False, safety="legacy", guidance=guidance, obstacle="seeded"
+        )
         frames = record["frames"]
         assert record["summary"]["outcome"] == expected
         assert all(f["guidance"] == guidance for f in frames)
@@ -19,6 +21,7 @@ def main() -> None:
                 "crossing",
                 seed,
                 False,
+                safety="legacy",
                 guidance="interactive",
                 obstacle="seeded",
                 pass_memory=memory,

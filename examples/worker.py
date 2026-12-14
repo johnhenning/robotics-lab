@@ -108,6 +108,9 @@ def local(mode: str, seed: int, options: Record) -> Body | Episode:
     run = Episode(
         mode,
         seed,
+        # Old workers and clients have no workflow negotiation.
+        safety=options.get("safety", "legacy"),
+        reasoning=options.get("reasoning", "baseline"),
         **{k: options[k] for k in ("noise", "dropout", "delay", "obstacle") if k in options},
     )
     run.agent.guidance = options.get("guidance", "local")

@@ -14,6 +14,10 @@ from robotics_lab import warehouse
     "options",
     [
         {"spin_ns": 0},
+        {"safety": "off"},
+        {"reasoning": "shell"},
+        {"safety": "legacy", "reasoning": "agent"},
+        {"reasoning": "apple", "paced": True},
         {"mode": "../bad"},
         {"seed": True},
         {"seed": -1},
@@ -111,6 +115,14 @@ def test_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result["summary"]["samples"] == len(result["frames"]) > 0
     assert result["summary"]["outcome"] == result["frames"][-1]["done"]
     assert result["timings"] == [] and result["config"]["paced"] is False
+    assert result["config"]["safety"] == "supervised"
+    assert result["summary"]["outcome"] == "goal"
+    assert all(f["safety"]["velocity"] == f["applied"] for f in result["frames"])
+    assert "invalid-request" not in result["summary"]["safety_reasons"]
+    agent = warehouse.simulate({"mode": "changed", "reasoning": "agent", "pass_memory": True})
+    assert agent["summary"]["outcome"] == "goal"
+    assert {"hold", "replan", "complete"} <= agent["summary"]["agent_actions"].keys()
+    assert all(f["agent"]["tick"] == f["tick"] for f in agent["frames"])
 
 
 def test_missing_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

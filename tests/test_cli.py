@@ -60,6 +60,7 @@ def test_frame(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         ["--store", str(tmp_path), "replay", "--experiment", info["experiment_id"], "--frame", "0"]
     )
     assert json.loads(capsys.readouterr().out)["frame"] == data["frames"][0]
+    assert data["frames"][0]["run_id"] == info["experiment_id"]
 
 
 @pytest.mark.parametrize(

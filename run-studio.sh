@@ -3,12 +3,12 @@ set -eu
 cd "$(dirname "$0")"
 export OPENBLAS_NUM_THREADS=1
 if [ -f ../robotics-safety/pyproject.toml ]; then
-  set -- --with ../robotics-safety python examples/studio.py "$@"
+  set -- --with-editable ../robotics-safety python examples/studio.py "$@"
 else
   set -- python examples/studio.py "$@"
 fi
 uv run --locked --with "${ROBOTICS_TRANSPORT:-../robotics-core/native}" \
  --with ../robotics-core --with ../robotics-sim --with ../robotics-belief \
- --with ../perception-lab --with ../prediction-lab --with ../reasoning-lab \
- --with ../control-lab --with ../motion-planning-lab --with ../robotics-viz --with ../robotics-runtime --with ../robotics-bench \
+ --with ../perception-lab --with ../prediction-lab --with-editable ../reasoning-lab \
+ --with ../control-lab --with ../motion-planning-lab --with-editable ../robotics-viz --with ../robotics-runtime --with ../robotics-bench \
  "$@"

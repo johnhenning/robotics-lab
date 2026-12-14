@@ -35,6 +35,8 @@ def _run(args: argparse.Namespace) -> Record:
             "scenario": args.scenario,
             "seed": args.seed,
             "controller": args.controller,
+            "safety": args.safety,
+            "reasoning": args.reasoning,
             "guidance": args.guidance,
             "noise": args.noise,
             "dropout": args.dropout,
@@ -63,12 +65,15 @@ def _run(args: argparse.Namespace) -> Record:
         scenario = config.pop("scenario")
         config["mode"] = "crossing" if scenario == "warehouse" else scenario
     log = warehouse.simulate(config)
+    experiment_id = uuid.uuid4().hex
+    for frame in log["frames"]:
+        frame["run_id"] = experiment_id
     log["run_config"] = {k: v for k, v in log["config"].items() if k != "spin_ns"} | {
         "mode": log["mode"],
         "seed": log["seed"],
     }
     return dict(
-        log, schema="robolab.navigation.v1", package="robotics-lab", experiment_id=uuid.uuid4().hex
+        log, schema="robolab.navigation.v1", package="robotics-lab", experiment_id=experiment_id
     )
 
 
@@ -90,6 +95,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     sim.add_argument(
         "--controller", choices=["baseline", "gentle", "pid", "lqr", "mpc"], default="baseline"
     )
+    sim.add_argument("--safety", choices=("legacy", "supervised"), default="supervised")
+    sim.add_argument("--reasoning", choices=("baseline", "agent", "apple"), default="baseline")
     sim.add_argument("--guidance", choices=["local", "interactive"], default="local")
     sim.add_argument("--noise", type=float, default=0.006)
     sim.add_argument("--dropout", type=float, default=0.0)

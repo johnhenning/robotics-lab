@@ -8,8 +8,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from .supervision import validate_workflow
+
 _ROOT = Path(__file__).resolve().parents[2]
 _CHOICES = {
+    "safety": ("legacy", "supervised"),
+    "reasoning": ("baseline", "agent", "apple"),
     "mode": ("original", "changed", "traffic", "crossing"),
     "controller": ("baseline", "gentle", "pid", "lqr", "mpc"),
     "guidance": ("local", "interactive"),
@@ -46,7 +50,21 @@ def _arguments(options: dict[str, Any]) -> list[str]:
             raise ValueError(f"{key} must be a boolean")
         if options.get(key):
             args.append("--" + key.replace("_", "-"))
-    for key in ("controller", "guidance", "obstacle", "noise", "dropout", "delay"):
+    validate_workflow(
+        options.get("safety", "supervised"),
+        options.get("reasoning", "baseline"),
+        options.get("paced", False),
+    )
+    for key in (
+        "safety",
+        "reasoning",
+        "controller",
+        "guidance",
+        "obstacle",
+        "noise",
+        "dropout",
+        "delay",
+    ):
         if key in options:
             args.extend(["--" + key, str(options[key])])
     return args

@@ -17,6 +17,9 @@ from robotics_lab.catalog import installed
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--legacy-only", action="store_true", help="Run without the planar gate and agent controls"
+    )
     parser.add_argument("--recordings", type=Path, default=Path("reports/studio"))
     parser.add_argument("--port", type=int, default=8788)
     parser.add_argument("--origin", default="", help="HTTPS origin of a trusted Serve proxy")
@@ -52,6 +55,7 @@ def main() -> None:
         policies=available(),
         previews=args.previews,
         experiments=Experiments(installed()),
+        supervision=not args.legacy_only,
     )
 
 

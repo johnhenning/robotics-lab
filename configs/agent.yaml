@@ -1,0 +1,8 @@
+scenario: warehouse
+seed: 41
+safety: supervised
+reasoning: agent
+guidance: interactive
+controller: mpc
+pass_memory: true
+calibrated_segmenter: true
