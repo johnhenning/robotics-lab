@@ -18,6 +18,8 @@ from navigation import Episode
 from policies import DIGESTS, REVISIONS, Actor
 from robotics_sim.geometry import capsule_geometry
 
+from robotics_lab.warehouse import WAREHOUSE_METHODS
+
 Record = dict[str, Any]
 TASKS = {"humanoid": "Humanoid-v5", "ant": "Ant-v5", "swimmer": "Swimmer-v5"}
 
@@ -105,13 +107,19 @@ class Body:
 def local(mode: str, seed: int, options: Record) -> Body | Episode:
     if mode in TASKS:
         return Body(mode, seed, options)
+    if options.get("reasoning", "baseline") not in ("baseline", "agent"):
+        raise ValueError("Unknown Studio reasoning option")
     run = Episode(
         mode,
         seed,
         # Old workers and clients have no workflow negotiation.
         safety=options.get("safety", "legacy"),
         reasoning=options.get("reasoning", "baseline"),
-        **{k: options[k] for k in ("noise", "dropout", "delay", "obstacle") if k in options},
+        **{
+            k: options[k]
+            for k in ("noise", "dropout", "delay", "obstacle", *WAREHOUSE_METHODS)
+            if k in options
+        },
     )
     run.agent.guidance = options.get("guidance", "local")
     run.agent.controller = options.get("controller", "baseline")

@@ -1,5 +1,6 @@
 """Run one existing closed-loop simulation from a trusted editable stack checkout."""
 
+import argparse
 import json
 import os
 import shutil
@@ -11,6 +12,14 @@ from typing import Any
 from .supervision import validate_workflow
 
 _ROOT = Path(__file__).resolve().parents[2]
+# Studio and both headless launchers share these names. First choice preserves the baseline.
+WAREHOUSE_METHODS = {
+    "estimation": ["median", "trimmed-mean"],
+    "belief": ["gaussian", "robust"],
+    "perception": ["standard", "calibrated", "fixed-gap"],
+    "prediction": ["adaptive", "linear", "quadratic"],
+    "planning": ["reactive", "pass-memory"],
+}
 _CHOICES = {
     "safety": ("legacy", "supervised"),
     "reasoning": ("baseline", "agent", "apple"),
@@ -22,9 +31,41 @@ _CHOICES = {
 _FLAGS = ("paced", "pass_memory", "calibrated_segmenter")
 
 
+def resolve_methods(
+    overrides: dict[str, str], *, pass_memory: bool = False, calibrated_segmenter: bool = False
+) -> dict[str, str]:
+    """Validate choices and translate the original opt-in switches without changing defaults."""
+    if overrides.keys() - WAREHOUSE_METHODS.keys():
+        raise ValueError("Unknown warehouse method setting")
+    choices = {}
+    for key, allowed in WAREHOUSE_METHODS.items():
+        value = overrides.get(key, allowed[0])
+        if value not in allowed:
+            raise ValueError(f"{key} must be one of {allowed}")
+        choices[key] = value
+    for flag, key, name in (
+        (pass_memory, "planning", "pass-memory"),
+        (calibrated_segmenter, "perception", "calibrated"),
+    ):
+        if type(flag) is not bool:
+            raise ValueError("Expected a boolean warehouse switch")
+        if flag:
+            if key in overrides and choices[key] != name:
+                raise ValueError(f"Conflicting {key} settings")
+            choices[key] = name
+    return choices
+
+
+def add_method_arguments(parser: argparse.ArgumentParser) -> None:
+    """Expose the same bounded set of alternatives on both simulation commands."""
+    for key, allowed in WAREHOUSE_METHODS.items():
+        parser.add_argument("--" + key, choices=allowed, default=argparse.SUPPRESS)
+
+
 def _arguments(options: dict[str, Any]) -> list[str]:
     if not isinstance(options, dict) or options.keys() - {
         *_CHOICES,
+        *WAREHOUSE_METHODS,
         *_FLAGS,
         "seed",
         "noise",
@@ -50,12 +91,18 @@ def _arguments(options: dict[str, Any]) -> list[str]:
             raise ValueError(f"{key} must be a boolean")
         if options.get(key):
             args.append("--" + key.replace("_", "-"))
+    resolve_methods(
+        {k: options[k] for k in WAREHOUSE_METHODS if k in options},
+        pass_memory=options.get("pass_memory", False),
+        calibrated_segmenter=options.get("calibrated_segmenter", False),
+    )
     validate_workflow(
         options.get("safety", "supervised"),
         options.get("reasoning", "baseline"),
         options.get("paced", False),
     )
     for key in (
+        *WAREHOUSE_METHODS,
         "safety",
         "reasoning",
         "controller",

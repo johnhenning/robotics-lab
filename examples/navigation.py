@@ -19,13 +19,14 @@ from prediction_lab import closest_approach, predict
 from prediction_lab.risk import trajectory_risk
 from reasoning_lab import NavigationTask, decide
 from reasoning_lab.agent import DecisionAgent
-from robotics_belief import Gaussian, nees
+from robotics_belief import Gaussian, nees, nis
 from robotics_core import Stamp
 from robotics_core.transport import Channel
 from robotics_sim.crossing import GOAL, HZ, LENGTH, PRIOR, START, WALL, Crossing, Observation
 
 from robotics_lab.navigation import Object, Planner, Route, limit
 from robotics_lab.supervision import CommandGate, validate_workflow
+from robotics_lab.warehouse import WAREHOUSE_METHODS, add_method_arguments, resolve_methods
 
 if TYPE_CHECKING:
     from reasoning_lab.models import ModelPolicy
@@ -47,8 +48,25 @@ def validate_stress(noise: float, dropout: float, delay: int) -> None:
         raise ValueError(f"delay must be an integer in [0, {TIMEOUT_TICKS}]")
 
 
+def model_snapshot(policy: ModelPolicy, *, selected: bool = False) -> dict[str, Any]:
+    """Per-call scores apply only to the tick that queried the provider."""
+    snapshot = policy.snapshot()
+    if not selected:
+        for key in ("probabilities", "confidence", "call_index"):
+            snapshot.pop(key, None)
+    return snapshot
+
+
 class Navigator:
-    def __init__(self, tracker: ScanTracker, planner: Planner, channel: Channel) -> None:
+    def __init__(
+        self,
+        tracker: ScanTracker,
+        planner: Planner,
+        channel: Channel,
+        *,
+        methods: dict[str, str] | None = None,
+    ) -> None:
+        self.methods = resolve_methods(methods or {})
         self.tracker = tracker
         self.planner = planner
         self.channel = channel
@@ -105,8 +123,18 @@ class Navigator:
             offsets = np.concatenate([wall - samples for wall in limits])
             good = offsets[np.abs(offsets - self.pose.mean[axis]) < 0.23]
             if len(good) >= 12:
-                fix = Gaussian([np.median(good)], [[0.01**2]], ns)
-                self.pose = self.pose.condition(fix, np.eye(2)[axis : axis + 1])
+                if self.methods["estimation"] == "trimmed-mean":
+                    trim = len(good) // 5
+                    location = np.mean(np.sort(good)[trim:-trim])
+                else:
+                    location = np.median(good)
+                projection = np.eye(2)[axis : axis + 1]
+                fix = Gaussian([location], [[0.01**2]], ns)
+                if self.methods["belief"] == "robust":
+                    # Cauchy weight on the normalized residual, scale 2.5 standard deviations.
+                    inflation = 1 + nis(self.pose, fix, projection) / 2.5**2
+                    fix = Gaussian(fix.mean, fix.cov * inflation, ns)
+                self.pose = self.pose.condition(fix, projection)
         x, y = map(float, self.pose.mean)
         mark("Localization")
         world = scan + self.pose.mean
@@ -133,7 +161,17 @@ class Navigator:
                 h.clear()
             h.append((ns, tr.position))
             del h[:-18]
-            forecast = predict(h, (0.25, 0.5, 1.0)) if len(h) >= 8 else ()
+            model = self.methods["prediction"]
+            forecast = (
+                predict(
+                    h,
+                    (0.25, 0.5, 1.0),
+                    adaptive=model == "adaptive",
+                    acceleration_sigma_mps2=0.0 if model == "linear" else 1.5,
+                )
+                if len(h) >= 8
+                else ()
+            )
             if forecast:
                 forecasts[tr.track_id] = forecast
             moving = tr.velocity is not None and hypot(*tr.velocity) > 0.19
@@ -213,7 +251,9 @@ class Navigator:
                 previous_limit=previous_limit,
             )
             if self.model_policy is not None:
-                event["model"] = self.model_policy.snapshot()
+                event["model"] = model_snapshot(
+                    self.model_policy, selected=event["reason"] == "Policy selection"
+                )
             mark("Reasoning")
         vx, vy = limit(
             self.velocity(0, x, target[0]),
@@ -257,6 +297,7 @@ class Navigator:
         return dict(
             reasoning=self.reasoning,
             agent=event,
+            warehouse_methods=self.methods.copy(),
             guidance=self.guidance,
             controller=self.controller,
             occupied=cells,
@@ -307,8 +348,12 @@ class Episode:
         safety: str = "supervised",
         reasoning: str = "baseline",
         model_policy: ModelPolicy | None = None,
+        **methods: str,
     ) -> None:
         validate_workflow(safety, reasoning)
+        choices = resolve_methods(
+            methods, pass_memory=pass_memory, calibrated_segmenter=calibrated_segmenter
+        )
         if (reasoning == "model") != (model_policy is not None):
             raise ValueError("Model mode requires an explicit Python policy")
         supervisor = None
@@ -330,8 +375,6 @@ class Episode:
         elif reasoning == "agent":
             workflow = DecisionAgent()
         validate_stress(noise, dropout, delay)
-        if type(calibrated_segmenter) is not bool:
-            raise ValueError("calibrated_segmenter must be a boolean")
         changed, actor = MODES[mode]
         self.env = Crossing(
             changed=changed, crossing=actor, seed=seed, range_noise=noise, dropout=dropout
@@ -344,13 +387,16 @@ class Episode:
         if obstacle != "scenario":
             self.edit(obstacle, seed)
         segmenter = Segmenter()
-        if calibrated_segmenter:
+        if choices["perception"] == "fixed-gap":
+            # The gap limit still splits groups, but the ray chord cannot split them earlier.
+            segmenter = Segmenter(noise_m=segmenter.gap_m)
+        elif choices["perception"] == "calibrated":
             # Adjacent independent range errors differ with standard deviation sqrt(2) * sigma.
             tolerance = max(segmenter.noise_m, 3 * sqrt(2) * noise)
             segmenter = Segmenter(noise_m=tolerance)
         self.agent = Navigator(
             ScanTracker(segmenter=segmenter),
-            Planner(pass_memory=pass_memory),
+            Planner(pass_memory=choices["planning"] == "pass-memory"),
             Channel(
                 frame="sensor",
                 clock="sim",
@@ -359,6 +405,7 @@ class Episode:
                 max_age_ns=50_000_000,
                 max_payload_bytes=8192,
             ),
+            methods=choices,
         )
         self.agent.workflow = workflow
         self.agent.model_policy = model_policy
@@ -472,6 +519,7 @@ def trial(
     noise: float = 0.006,
     dropout: float = 0.0,
     delay: int = 0,
+    **methods: str,
 ) -> dict[str, Any]:
     validate_workflow(safety, reasoning, paced)
     if guidance not in ("local", "interactive") or controller not in (
@@ -496,6 +544,7 @@ def trial(
         noise=noise,
         dropout=dropout,
         delay=delay,
+        **methods,
     )
     episode.agent.guidance = guidance
     episode.agent.controller = controller
@@ -535,7 +584,7 @@ def trial(
             handler_p99_ms=float(np.percentile([f["ms"] for f in frames], 99)),
         )
         if model_policy is not None:
-            summary["model"] = model_policy.snapshot()
+            summary["model"] = model_snapshot(model_policy)
         if paced:
             ready = [(t["finish_ns"] - t["release_ns"]) * 1e-6 for t in timings]
             summary.update(
@@ -550,8 +599,9 @@ def trial(
             controller=controller,
             obstacle=obstacle,
             spin_ns=spin_ns,
-            pass_memory=pass_memory,
-            calibrated_segmenter=calibrated_segmenter,
+            **episode.agent.methods,
+            pass_memory=episode.agent.methods["planning"] == "pass-memory",
+            calibrated_segmenter=episode.agent.methods["perception"] == "calibrated",
             paced=paced,
             noise=noise,
             dropout=dropout,
@@ -569,6 +619,7 @@ def trial(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
+    add_method_arguments(parser)
     parser.add_argument("--pass-memory", action="store_true")
     parser.add_argument(
         "--calibrated-segmenter",
@@ -603,7 +654,11 @@ if __name__ == "__main__":
         help=f"Additional command delay in 30 Hz ticks [0, {TIMEOUT_TICKS}]",
     )
     args = parser.parse_args()
+    selected = {k: vars(args)[k] for k in WAREHOUSE_METHODS if k in vars(args)}
     try:
+        resolve_methods(
+            selected, pass_memory=args.pass_memory, calibrated_segmenter=args.calibrated_segmenter
+        )
         validate_workflow(args.safety, args.reasoning, args.paced)
         validate_stress(args.noise, args.dropout, args.delay)
     except ValueError as exc:
@@ -626,6 +681,7 @@ if __name__ == "__main__":
                 noise=args.noise,
                 dropout=args.dropout,
                 delay=args.delay,
+                **selected,
             )
             with (args.output / f"{mode}-{seed}.json").open("x") as output:
                 json.dump(record, output, allow_nan=False, separators=(",", ":"))

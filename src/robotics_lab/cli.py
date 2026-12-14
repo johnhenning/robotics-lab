@@ -32,6 +32,7 @@ def _run(args: argparse.Namespace) -> Record:
         return catalog.trial(args.package, args.methods, args.seed, config, args.repeats)
     if args.command == "simulate":
         config = {
+            **{k: vars(args)[k] for k in warehouse.WAREHOUSE_METHODS if k in vars(args)},
             "scenario": args.scenario,
             "seed": args.seed,
             "controller": args.controller,
@@ -95,6 +96,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     sim.add_argument(
         "--controller", choices=["baseline", "gentle", "pid", "lqr", "mpc"], default="baseline"
     )
+    warehouse.add_method_arguments(sim)
     sim.add_argument("--safety", choices=("legacy", "supervised"), default="supervised")
     sim.add_argument("--reasoning", choices=("baseline", "agent", "apple"), default="baseline")
     sim.add_argument("--guidance", choices=["local", "interactive"], default="local")
