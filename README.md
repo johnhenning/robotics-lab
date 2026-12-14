@@ -40,6 +40,42 @@ and deadline fixtures run separately. They do not measure performance.
 The simulator supplies known poses. The next step is to substitute an
 estimator and assess tracking independently of the route decision.
 
+## Record simulation or SLAM replay
+
+The [headless recorder](examples/record_robotics.py) and its integration
+tests moved from SLAM Lab at `8147582` under the [MIT license](examples/record_robotics.LICENSE).
+Run from this repository with the indicated adjacent checkouts and a
+fresh output path. Each command loads only the required sibling packages.
+
+```sh
+uv run --locked --with ../robotics-viz --with ../robotics-sim \
+  examples/record_robotics.py humanoid reports/humanoid.rrd
+uv run --locked --with ../robotics-viz --with ../robotics-sim \
+  examples/record_robotics.py corridor reports/corridor-map.rrd
+uv run --locked --with ../robotics-viz --with ../slam-lab \
+  examples/record_robotics.py replay reports/hybrid.rrd \
+  --run ../slam-lab/reports/trial-001 --alignment sim3
+uv run --locked --with ../robotics-viz rerun rrd verify reports/humanoid.rrd
+uv run --locked --with ../robotics-viz --with ../robotics-sim --with ../slam-lab \
+  python -m pytest -q tests/test_record_robotics.py
+```
+
+Humanoid-v5 runs with seed zero and zero actions. Its falling body shows
+approximate capsule centerlines, joint positions and contact counts.
+The corridor recording compares a blue static map with orange MuJoCo
+ray returns after moving a box. The green marker tracks the scripted
+sensor at 30 Hz. Neither example requires a display or a policy checkpoint.
+
+Replay reads `reference.tum`, `trajectory.tum` and optional
+`trajectory_online.tum` from the run directory. Blue shows reference,
+green final and orange online poses. Time is seconds from the first
+reference sample. Static paths connect across missing poses. Error uses
+timestamp matches within 20 ms. Alignment defaults to `none`. The `se3`
+and `sim3` options fit each stream separately over the full matched
+trajectory, so use aligned results only for retrospective inspection.
+Z-up is a display convention. Open a recording with
+`uv run --locked --with ../robotics-viz rerun reports/hybrid.rrd`.
+
 ## Projects
 
 - [robotics-core](https://github.com/johnhenning/robotics-core) — Shared timing, coordinate frames and data contracts for robotics
