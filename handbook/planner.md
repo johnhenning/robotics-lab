@@ -14,19 +14,10 @@ sh robotics-lab/run-navigation.sh reports/after --modes crossing \
 ```
 
 ```sh
-uv run --no-project --python 3.14 python - <<'PY'
-import json
-from pathlib import Path
-for seed in (925, 932):
-    for label in ("before", "after"):
-        path = Path("robotics-lab/reports") / label / f"crossing-{seed}.json"
-        run = json.loads(path.read_text())
-        frames = run["frames"]
-        changes = [(f["tick"], f["decision"]) for a, f in zip(frames, frames[1:])
-                   if a["decision"] != f["decision"]]
-        print(seed, label, run["summary"]["outcome"], len(frames), changes[-4:])
-PY
+uv run --project robotics-lab --locked robotics-lab/examples/handbook/compare_plans.py robotics-lab/reports/before robotics-lab/reports/after
 ```
+
+[Inspect the comparison script](https://github.com/johnhenning/robotics-lab/blob/main/examples/handbook/compare_plans.py) to see how it extracts transitions.
 
 | Seed | Original | With pass memory |
 |---|---|---|
@@ -37,53 +28,14 @@ The optional policy tracks the exit lane without slowing for the intermediate wa
 
 ## Inject a planner without changing the simulator
 
-This example instruments the actual decision boundary. Use the same sibling environment as the navigation example. Write the following to `robotics-lab/examples/audit_planner.py` in a development branch.
-
-```python
-from collections import Counter
-
-from navigation import Episode
-from robotics_lab.navigation import Object, Planner, Route
-
-
-class AuditPlanner(Planner):
-    def __init__(self) -> None:
-        super().__init__(pass_memory=True)
-        self.requests: Counter[str] = Counter()
-
-    def plan(
-        self,
-        xy: tuple[float, float],
-        goal: tuple[float, float],
-        objects: list[Object],
-        margin: float,
-    ) -> Route:
-        route = super().plan(xy, goal, objects, margin)
-        self.requests[route.decision] += 1
-        return route
-
-
-episode = Episode("crossing", 925, obstacle="seeded")
-try:
-    planner = AuditPlanner()
-    episode.agent.planner = planner
-    episode.agent.guidance = "interactive"
-    while True:
-        frame = episode.step()
-        if frame["done"]:
-            break
-    print(frame["done"], planner.requests)
-    assert sum(planner.requests.values()) == frame["tick"] + 1
-finally:
-    episode.close()
-```
+Open [audit_planner.py](https://github.com/johnhenning/robotics-lab/blob/main/examples/audit_planner.py). Its `AuditPlanner` delegates to the original planner, counts each request and returns the unchanged route. The example injects it into an isolated episode before the first observation.
 
 ```sh
 cd robotics-lab
 uv run --locked --with ../robotics-core/native --with ../robotics-core \
   --with ../robotics-sim --with ../robotics-belief --with ../perception-lab \
   --with ../prediction-lab --with ../reasoning-lab --with ../control-lab \
-  --with ../motion-planning-lab python examples/audit_planner.py
+  --with ../motion-planning-lab examples/audit_planner.py
 ```
 
 The counts describe planner requests. Compare them with final `frame["decision"]` values to find downstream overrides. To change behavior, return a different `Route` in one well-defined case and retain the base behavior elsewhere. Keep the `box` estimate available to the recorder.
