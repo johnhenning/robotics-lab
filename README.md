@@ -103,3 +103,51 @@ The evaluator selects the nearest first-frame track to the simulated disc,
 follows that ID without rematching and scores the predicted visible center
 against the physical disc center. It reports valid forecasts over eligible
 origins, including the initial history-building gap in the denominator.
+
+## Matched GPU replay
+
+Use the adjacent slam-lab Python 3.12 environment with its development
+and benchmark extras and the sibling repositories on main. The comparison
+uses slam-lab's remote campaign API. The source revisions for the benchmark
+are constants in [the campaign](examples/colab_matrix.py). Check that all
+three commits are available locally or reachable on the public SLAM remote.
+Only the explicitly listed runtime and transport build inputs go to Colab.
+
+```sh
+uv run --project ../slam-lab --no-sync python examples/colab_matrix.py check
+```
+
+The check builds and validates a shell plan locally without allocating a GPU.
+The following command consumes L4 compute units with the Colab CLI using ADC.
+It runs a 40-frame smoke trial, then the direct, flow and flow-with-Rust
+presets in forward and reverse order. The six full trials run in fresh
+processes with the same TUM fr1/xyz inputs, stride 1, interval 16, TensorRT
+MLP, batched graph, C++ scheduler and seed 0. Download, model load and
+synthetic warm-up are separate from the timed replay.
+
+```sh
+uv run --project ../slam-lab --no-sync python examples/colab_matrix.py run reports/l4-run
+```
+
+For an interrupted transfer use the same command with `recover` in place
+of `run`. Check Colab usage promptly. A pending transfer deliberately
+leaves the owned runtime available until retrieval. Do not edit the setup
+or change checkouts before recovery. Raw results stay under reports.
+
+For offline scoring, put the exact TUM sequence in the sibling
+`slam-lab/data/tum` directory or pass `--source /path/to/rgbd_dataset_freiburg1_xyz`.
+The scorer requires robotics-runtime's updated comparison example and
+robotics-bench. It verifies frame hashes, release and dispatch traces,
+source pins, trajectories and channel accounting before writing the
+score log and interactive Plotly comparison to a fresh directory.
+
+```sh
+uv run --project ../slam-lab --no-sync python examples/score_presets.py reports/l4-run/trial-001/artifacts reports/l4-comparison
+```
+
+Compare flow with and without Rust to assess the combined change in
+decoder scheduling, queueing and copying. Timing also affects which keys
+are available for tracking. Compare accuracy as well as latency. The fixed
+budget is strictly under 1/30 s from each camera release to online pose,
+including the last frame. The separate next-release metric follows actual
+camera intervals and excludes the final sample.
