@@ -41,7 +41,8 @@ def build(root: Path) -> tuple[str, str]:
         port = spec["port"]
         if type(port) is not int or not 1 <= port <= 65535 or port == 8787:
             raise ValueError(f"Invalid upstream port for {name}")
-        if name == "robolab" and (root / "handbook/index.html").is_file():
+        handbook = name == "robolab" and (root / "handbook/index.html").is_file()
+        if handbook:
             # Reuse Studio's trusted-proxy owner check, including for search and assets.
             # Path-specific handles take precedence over the parent named matcher.
             routes += [
@@ -84,6 +85,13 @@ def build(root: Path) -> tuple[str, str]:
             f'<div class="info"><h2>{title}<span aria-hidden="true">↗</span></h2>'
             f"<p>{description}</p></div></a>"
         )
+        if handbook:
+            cards.append(
+                '<a href="/robolab/docs/" class="handbook"><div class="art" aria-hidden="true">'
+                '<svg viewBox="0 0 420 180"><use href="#handbook"/></svg></div>'
+                '<div class="info"><h2>RoboLab Handbook<span aria-hidden="true">↗</span></h2>'
+                "<p>Run your first experiment, extend the stack and explore the APIs.</p></div></a>"
+            )
     if not cards:
         raise ValueError("Add at least one app")
     routes += [
