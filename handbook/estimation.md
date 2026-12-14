@@ -67,7 +67,7 @@ Run the offline contract tests before trying a new sensor stream.
 
 ```sh
 uv run --project slam-lab --locked --extra benchmark --isolated \
-  pytest -q slam-lab/tests/test_sensors.py slam-lab/tests/test_map_reuse.py
+  pytest -q slam-lab/tests/test_sensors.py slam-lab/tests/mapping/test_map_reuse.py
 ```
 
 ## Measure pose availability under depth loss
@@ -89,3 +89,96 @@ The replay blanks depth in the first three associated pairs of every 30. It pres
 | fr1 desk | 513 / 573 pairs | 200.0 ms | 55.90 → 59.98 mm |
 
 These local measurements use independent rigid alignment after intersecting timestamp pairs, with 709 shared matches on xyz and 513 on desk. The lower xyz error describes surviving poses only. Missing coverage can still interrupt downstream control. Check leading and trailing losses separately because the interval statistic excludes both ends.
+
+## Find a SLAM implementation
+
+Start with the [SLAM package map](https://github.com/johnhenning/slam-lab/blob/main/docs/ARCHITECTURE.md#package-map). The public experiment, pipeline, sensor and model adapter interfaces remain at the top level of `slam_lab`. For a change to the implementation, start in one of these packages and run the related tests.
+
+| Package | Example change |
+| --- | --- |
+| `tracking` | Change the local tracker or learned mapping schedule |
+| `mapping` | Change submap persistence, loop retrieval or pose graph optimization |
+| `learning` | Train a model, change preprocessing or export a checkpoint |
+| `bridges` | Integrate an external solver in its own process |
+| `solvers.da3` | Launch DA3 in its isolated environment and check CPU inference |
+| `streams` | Add a dataset reader or change observation transport |
+| `diagnostics` | Measure resource use or export experiment metrics |
+
+For example, an extension importing `slam_lab.graph` must now import `slam_lab.mapping.graph`. The package map lists all moved modules. Existing VGGT factory strings still load.
+
+## Verify DA3 locally
+
+Run the [two-view smoke test](https://github.com/johnhenning/slam-lab/blob/main/src/slam_lab/solvers/da3/smoke.py) from the workspace. The first run installs the isolated solver. It uses synthetic images and randomly initialized weights. Expect depth with shape `(2, 126, 168)`. This checks the CPU inference path only.
+
+```sh
+cd slam-lab
+uv run --locked --project environments/da3 src/slam_lab/solvers/da3/run.py -m slam_lab.solvers.da3.smoke
+```
+
+The solver overrides the upstream NumPy limit and locks NumPy 2.5.5 on Python 3.14. On macOS the launcher shares one OpenMP library between Torch and PyCOLMAP and uses the Torch fallback for xFormers. The Linux x86-64 Open3D wheel needs glibc 2.35 or newer. For pretrained evaluation, follow the [TUM benchmark guide](https://github.com/johnhenning/slam-lab/blob/main/docs/BENCHMARKS.md). Keep weights and RGB-D data outside Git.
+
+### Which methods can I run?
+
+DA3 estimates camera geometry and depth. The AMB3R-style pipeline uses it for tracking and mapping. Classical RGB-D odometry uses registered depth instead. Choose an integration by its inputs and the evidence available in the [method ledger](https://github.com/johnhenning/slam-lab/blob/main/docs/METHOD_ROADMAP.md).
+
+| Method | Input and integration | Evidence |
+| --- | --- | --- |
+| AMB3R-style pipeline | RGB, with interchangeable geometry models | Sampled TUM xyz and desk CPU replay |
+| Classical RGB-D | Registered color and depth | TUM xyz and desk, including depth outages |
+| VGGT-SLAM 2.0 | RGB, isolated bridge | Two short CPU trials |
+| OpenVINS | Stereo images and IMU, native bridge | Two complete V1_01_easy replays |
+| FoundationVIO | Camera and IMU, external loader | Short EuRoC windows |
+| MASt3R-Fusion | External visual-inertial adapter | Fixtures only |
+| 2Fast-2Lamaa | LiDAR and IMU, native optimizer | Simulated scans only |
+| Voxel-SLAM | Import an existing trajectory | Format validation only |
+| Error-state EKF | IMU with asynchronous GNSS updates | Synthetic checks |
+
+Check each bridge's instructions before installing external software. Each adapter has its own prerequisites and validation scope. Use a fresh output directory under `reports/` for each replay. Generate comparison reports locally or use a trusted CI artifact.
+## Swap a SLAM method
+
+From the SLAM Lab checkout, list the input profile, alignment, camera stride and required options for each adapter. A listed method may require a separate environment or checkpoint. The local RGB-D baseline needs only the benchmark dependencies and an extracted TUM Freiburg 1 recording.
+
+```sh
+uv run --locked --extra benchmark slam-lab methods
+DATA=data/tum/rgbd_dataset_freiburg1_xyz
+uv run --locked --extra benchmark slam-lab replay --method rgbd --data "$DATA" --output reports/full-depth
+uv run --locked --extra benchmark python -m slam_lab replay --plugin scripts.examples.range_plugin:provide --method near-field --data "$DATA" --output reports/near-field
+```
+
+The [near-field plugin](https://github.com/johnhenning/slam-lab/blob/main/scripts/examples/range_plugin.py) ignores returns beyond three metres. Both runs use the same registered depth pairs, evaluator and camera timestamps. Open each run's `results.json`. Confirm the input and ground-truth hashes, protocol and sensor kinds match before comparing pose coverage, trajectory error and throughput. In a local replay on Freiburg 1 xyz, both methods returned 792 poses and scored 790. The baseline had 36.39 mm trajectory RMSE and the plugin had 35.67 mm. A second recording, Freiburg 1 desk, yielded 55.36 mm and 53.39 mm across 573 matched poses. These two trials do not establish a general advantage.
+
+### Add your own method
+
+1. Copy the provider into an importable module. Give the method a unique name, immutable revision and one of the four supported input profiles. Use only trusted plugins. Loading a provider runs local Python code.
+2. Have the factory create fresh state from its runtime path, optional calibration rig and JSON options. Implement `push`, `finish` and `close`. Return rigid world-from-camera poses at original camera timestamps. Leave lost poses out. The evaluator reads reference poses after cleanup.
+3. Supply the provider with `--plugin` and select the name with `--method`. Pass a local JSON object file through `--config`. For programmatic use, register the factory's method in an independent registry and pass the selected method to replay.
+4. Test on identical samples using [the paired regression](https://github.com/johnhenning/slam-lab/blob/main/tests/test_plugins.py). Monocular TUM uses scale-correcting Sim(3). RGB-D and visual-inertial replay preserve metric scale with SE(3). Keep comparisons within the same protocol.
+
+See the [extension guide](https://github.com/johnhenning/slam-lab/blob/main/docs/METHODS.md) for the DA3 launcher and EuRoC sampling rules, and [SLAM API reference](api/slam-lab.md) for signatures. Method selection here applies to offline replay. The live Studio controls remain separate.
+
+
+## Record a simulation for Rerun
+
+The recorder lives in [robotics-lab](https://github.com/johnhenning/robotics-lab/blob/main/examples/record_robotics.py). Run from the workspace with sibling simulation and visualization checkouts. Use a fresh output path. The corridor recording compares the baseline map with simulated scans after an environmental change.
+
+```sh
+cd robotics-lab
+mkdir -p reports
+uv run --locked --with ../robotics-sim --with ../robotics-viz examples/record_robotics.py corridor reports/corridor.rrd
+uv run --locked --with ../robotics-viz rerun rrd verify reports/corridor.rrd
+```
+
+For a recorded SLAM trajectory, use the [replay instructions](https://github.com/johnhenning/slam-lab/blob/main/docs/SIMULATION.md). This mode needs SLAM and visualization only.
+
+### Compare one layer at a time
+
+For a complete system comparison, give each approach the same sensor stream and compare coverage, latency and trajectory error. For a numerical solver comparison, freeze the graph, initial poses, residuals and stopping criteria. Changing feature extraction at the same time makes the source of any difference hard to identify.
+
+The following projects are candidates for future comparisons. They are not selectable RoboLab backends.
+
+| Question | Candidate |
+| --- | --- |
+| How does a feature-based visual system compare with learned tracking? | [ORB-SLAM3](https://github.com/UZ-SLAMLab/ORB_SLAM3) and [DROID-SLAM](https://github.com/princeton-vl/DROID-SLAM) |
+| How much does an IMU help on the same LiDAR route? | [KISS-ICP](https://github.com/PRBonn/kiss-icp) and [FAST-LIO](https://github.com/hku-mars/FAST_LIO) |
+| Can a query localize against an existing visual map? | [Hierarchical Localization](https://github.com/cvg/Hierarchical-Localization) |
+| How does the backend handle a fixed set of constraints? | [GTSAM](https://gtsam.org/), [Ceres](https://ceres-solver.org/) or [g2o](https://github.com/RainerKuemmerle/g2o) |

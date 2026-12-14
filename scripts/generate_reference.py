@@ -25,6 +25,9 @@ PACKAGES = {
     "robotics-bench": "Manage datasets and compare deadline measurements",
 }
 SLAM = {
+    "registry",
+    "runner",
+    "tum",
     "types",
     "runtime",
     "experiments",

@@ -2,11 +2,11 @@
 
 Check clearance and search occupancy grids.
 
-[All packages](index.md) · [Source at `c66daf2414`](https://github.com/johnhenning/motion-planning-lab/tree/c66daf2414a401c485e5a652bb5ec5b0bcb745d3/src)
+[All packages](index.md) · [Source at `80bbbb1f36`](https://github.com/johnhenning/motion-planning-lab/tree/80bbbb1f36544bc85fc54e79bba86d4cb1dcce61/src)
 
-## `motion_planning_lab`
+## `motion_planning_lab.clearance`
 
-Planar routing and one-dimensional route feasibility.
+One-dimensional route checks on filtered sensor returns.
 
 ### `blocked`
 
@@ -18,7 +18,7 @@ def blocked(
 ) -> bool | None: ...
 ```
 
-[View source](https://github.com/johnhenning/motion-planning-lab/blob/c66daf2414a401c485e5a652bb5ec5b0bcb745d3/src/motion_planning_lab/__init__.py#L10)
+[View source](https://github.com/johnhenning/motion-planning-lab/blob/80bbbb1f36544bc85fc54e79bba86d4cb1dcce61/src/motion_planning_lab/clearance.py#L6)
 
 ## `motion_planning_lab.grid`
 
@@ -41,7 +41,7 @@ def astar(
 ) -> list[Point]: ...
 ```
 
-[View source](https://github.com/johnhenning/motion-planning-lab/blob/c66daf2414a401c485e5a652bb5ec5b0bcb745d3/src/motion_planning_lab/grid.py#L50)
+[View source](https://github.com/johnhenning/motion-planning-lab/blob/80bbbb1f36544bc85fc54e79bba86d4cb1dcce61/src/motion_planning_lab/grid.py#L12)
 
 ### `conservative_astar`
 
@@ -61,4 +61,4 @@ def conservative_astar(
 ) -> list[Point]: ...
 ```
 
-[View source](https://github.com/johnhenning/motion-planning-lab/blob/c66daf2414a401c485e5a652bb5ec5b0bcb745d3/src/motion_planning_lab/grid.py#L122)
+[View source](https://github.com/johnhenning/motion-planning-lab/blob/80bbbb1f36544bc85fc54e79bba86d4cb1dcce61/src/motion_planning_lab/grid.py#L84)

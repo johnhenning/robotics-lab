@@ -2,21 +2,7 @@
 
 Compose navigation scenarios and assess experiments.
 
-[All packages](index.md) · [Source at `daee202baf`](https://github.com/johnhenning/robotics-lab/tree/daee202baf8ab986cace9d07c48fa90c862926d0/src)
-
-## `robotics_lab`
-
-Robotics experiment coordination.
-
-### `timeline`
-
-Check elapsed sensor times and count frames.
-
-```python
-def timeline(times: Iterable[float]) -> int: ...
-```
-
-[View source](https://github.com/johnhenning/robotics-lab/blob/daee202baf8ab986cace9d07c48fa90c862926d0/src/robotics_lab/__init__.py#L7)
+[All packages](index.md) · [Source at `d69beb4d31`](https://github.com/johnhenning/robotics-lab/tree/d69beb4d31f9b564e28f31a2ea2a087420aa8b58/src)
 
 ## `robotics_lab.assessment`
 
@@ -30,7 +16,7 @@ Pick one first-frame ID, never rematch it and keep the full denominator.
 def assess(frames: Sequence[dict[str, Any]]) -> dict[str, float]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/daee202baf8ab986cace9d07c48fa90c862926d0/src/robotics_lab/assessment.py#L10)
+[View source](https://github.com/johnhenning/robotics-lab/blob/d69beb4d31f9b564e28f31a2ea2a087420aa8b58/src/robotics_lab/assessment.py#L10)
 
 ## `robotics_lab.gateway`
 
@@ -42,7 +28,7 @@ Build a private landing page and loopback Caddy routes from one file per app.
 def build(root: Path) -> tuple[str, str]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/daee202baf8ab986cace9d07c48fa90c862926d0/src/robotics_lab/gateway.py#L13)
+[View source](https://github.com/johnhenning/robotics-lab/blob/d69beb4d31f9b564e28f31a2ea2a087420aa8b58/src/robotics_lab/gateway.py#L13)
 
 ### `apply`
 
@@ -50,7 +36,7 @@ def build(root: Path) -> tuple[str, str]: ...
 def apply(root: Path, initial: bool) -> None: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/daee202baf8ab986cace9d07c48fa90c862926d0/src/robotics_lab/gateway.py#L114)
+[View source](https://github.com/johnhenning/robotics-lab/blob/d69beb4d31f9b564e28f31a2ea2a087420aa8b58/src/robotics_lab/gateway.py#L114)
 
 ## `robotics_lab.navigation`
 
@@ -67,7 +53,7 @@ class Object:
     moving: bool
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/daee202baf8ab986cace9d07c48fa90c862926d0/src/robotics_lab/navigation.py#L8)
+[View source](https://github.com/johnhenning/robotics-lab/blob/d69beb4d31f9b564e28f31a2ea2a087420aa8b58/src/robotics_lab/navigation.py#L8)
 
 ### `Route`
 
@@ -79,7 +65,7 @@ class Route:
     hazard: int | None = None
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/daee202baf8ab986cace9d07c48fa90c862926d0/src/robotics_lab/navigation.py#L16)
+[View source](https://github.com/johnhenning/robotics-lab/blob/d69beb4d31f9b564e28f31a2ea2a087420aa8b58/src/robotics_lab/navigation.py#L16)
 
 ### `Planner`
 
@@ -97,7 +83,7 @@ class Planner:
     ) -> Route: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/daee202baf8ab986cace9d07c48fa90c862926d0/src/robotics_lab/navigation.py#L22)
+[View source](https://github.com/johnhenning/robotics-lab/blob/d69beb4d31f9b564e28f31a2ea2a087420aa8b58/src/robotics_lab/navigation.py#L22)
 
 ### `limit`
 
@@ -105,4 +91,50 @@ class Planner:
 def limit(vx: float, vy: float, maximum: float=1.05) -> tuple[float, float]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-lab/blob/daee202baf8ab986cace9d07c48fa90c862926d0/src/robotics_lab/navigation.py#L87)
+[View source](https://github.com/johnhenning/robotics-lab/blob/d69beb4d31f9b564e28f31a2ea2a087420aa8b58/src/robotics_lab/navigation.py#L87)
+
+## `robotics_lab.timing`
+
+Experiment timestamp validation and preview sampling in seconds.
+
+### `timeline`
+
+Check elapsed sensor times and count frames.
+
+```python
+def timeline(times: Iterable[float]) -> int: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-lab/blob/d69beb4d31f9b564e28f31a2ea2a087420aa8b58/src/robotics_lab/timing.py#L11)
+
+### `nearest`
+
+Clamp to the bounds of a sorted track and choose the earlier sample on a tie.
+
+```python
+def nearest(times: Sequence[float], t: float) -> int: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-lab/blob/d69beb4d31f9b564e28f31a2ea2a087420aa8b58/src/robotics_lab/timing.py#L25)
+
+### `Timeline`
+
+```python
+@dataclass(frozen=True)
+class Timeline:
+    start: float
+    count: int
+    def __iter__(self) -> Iterator[float]: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-lab/blob/d69beb4d31f9b564e28f31a2ea2a087420aa8b58/src/robotics_lab/timing.py#L36)
+
+### `preview_timeline`
+
+Sample the common interval from its start, including the last complete step.
+
+```python
+def preview_timeline(*tracks: Sequence[float]) -> Timeline: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-lab/blob/d69beb4d31f9b564e28f31a2ea2a087420aa8b58/src/robotics_lab/timing.py#L45)

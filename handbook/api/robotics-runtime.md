@@ -2,9 +2,70 @@
 
 Schedule callbacks and measure execution.
 
-[All packages](index.md) · [Source at `b21aaced1b`](https://github.com/johnhenning/robotics-runtime/tree/b21aaced1b45c199d8ec9e35c4072669ed16f973/src)
+[All packages](index.md) · [Source at `3f4e279c4e`](https://github.com/johnhenning/robotics-runtime/tree/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src)
 
-## `robotics_runtime`
+## `robotics_runtime.batch`
+
+Bounded local batches of trusted, cooperatively cancellable experiments.
+
+### `Context`
+
+```python
+@dataclass(frozen=True, slots=True)
+class Context:
+    job_id: str
+    slots: int
+    def stop_requested(self) -> bool: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/batch.py#L14)
+
+### `Job`
+
+```python
+@dataclass(frozen=True, slots=True)
+class Job:
+    job_id: str
+    callback: Callable[[Context], object]
+    slots: int = 1
+    deadline_ns: int | None = None
+    cancel: Event = field(default_factory=Event)
+```
+
+[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/batch.py#L27)
+
+### `Outcome`
+
+```python
+@dataclass(frozen=True, slots=True)
+class Outcome:
+    job_id: str
+    status: Status
+    start_ns: int | None
+    finish_ns: int
+    missed: bool
+    value: object = None
+    error_type: str | None = None
+```
+
+[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/batch.py#L36)
+
+### `run_batch`
+
+Admit FIFO within a slot budget. Deadlines are relative to the batch epoch.
+
+```python
+def run_batch(
+    jobs: Sequence[Job],
+    *,
+    slots: int=1,
+    capacity: int=64,
+) -> tuple[Outcome, ...]: ...
+```
+
+[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/batch.py#L81)
+
+## `robotics_runtime.scheduler`
 
 Finite, non-preemptive C++20 scheduling lanes. All offsets are nanoseconds.
 
@@ -23,7 +84,7 @@ class Event(NamedTuple):
     overrun: bool
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/b21aaced1b45c199d8ec9e35c4072669ed16f973/src/robotics_runtime/__init__.py#L11)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/scheduler.py#L12)
 
 ### `Task`
 
@@ -40,7 +101,7 @@ class Task:
     phase_ns: int = 0
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/b21aaced1b45c199d8ec9e35c4072669ed16f973/src/robotics_runtime/__init__.py#L24)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/scheduler.py#L25)
 
 ### `run`
 
@@ -55,7 +116,7 @@ def run(
 ) -> list[Event]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/b21aaced1b45c199d8ec9e35c4072669ed16f973/src/robotics_runtime/__init__.py#L40)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/scheduler.py#L41)
 
 ### `replay`
 
@@ -70,68 +131,7 @@ def replay(
 ) -> list[Event]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/b21aaced1b45c199d8ec9e35c4072669ed16f973/src/robotics_runtime/__init__.py#L63)
-
-## `robotics_runtime.batch`
-
-Bounded local batches of trusted, cooperatively cancellable experiments.
-
-### `Context`
-
-```python
-@dataclass(frozen=True, slots=True)
-class Context:
-    job_id: str
-    slots: int
-    def stop_requested(self) -> bool: ...
-```
-
-[View source](https://github.com/johnhenning/robotics-runtime/blob/b21aaced1b45c199d8ec9e35c4072669ed16f973/src/robotics_runtime/batch.py#L14)
-
-### `Job`
-
-```python
-@dataclass(frozen=True, slots=True)
-class Job:
-    job_id: str
-    callback: Callable[[Context], object]
-    slots: int = 1
-    deadline_ns: int | None = None
-    cancel: Event = field(default_factory=Event)
-```
-
-[View source](https://github.com/johnhenning/robotics-runtime/blob/b21aaced1b45c199d8ec9e35c4072669ed16f973/src/robotics_runtime/batch.py#L27)
-
-### `Outcome`
-
-```python
-@dataclass(frozen=True, slots=True)
-class Outcome:
-    job_id: str
-    status: Status
-    start_ns: int | None
-    finish_ns: int
-    missed: bool
-    value: object = None
-    error_type: str | None = None
-```
-
-[View source](https://github.com/johnhenning/robotics-runtime/blob/b21aaced1b45c199d8ec9e35c4072669ed16f973/src/robotics_runtime/batch.py#L36)
-
-### `run_batch`
-
-Admit FIFO within a slot budget. Deadlines are relative to the batch epoch.
-
-```python
-def run_batch(
-    jobs: Sequence[Job],
-    *,
-    slots: int=1,
-    capacity: int=64,
-) -> tuple[Outcome, ...]: ...
-```
-
-[View source](https://github.com/johnhenning/robotics-runtime/blob/b21aaced1b45c199d8ec9e35c4072669ed16f973/src/robotics_runtime/batch.py#L81)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/scheduler.py#L64)
 
 ## `robotics_runtime.telemetry`
 
@@ -148,7 +148,7 @@ class Distribution:
     maximum: int
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/b21aaced1b45c199d8ec9e35c4072669ed16f973/src/robotics_runtime/telemetry.py#L11)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/telemetry.py#L11)
 
 ### `TaskReport`
 
@@ -166,7 +166,7 @@ class TaskReport:
     callback_ns: Distribution | None
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/b21aaced1b45c199d8ec9e35c4072669ed16f973/src/robotics_runtime/telemetry.py#L19)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/telemetry.py#L19)
 
 ### `summarize`
 
@@ -176,4 +176,4 @@ Group one dispatch by task. The replay sentinel affects deadline scoring only.
 def summarize(events: Iterable[Event]) -> dict[int, TaskReport]: ...
 ```
 
-[View source](https://github.com/johnhenning/robotics-runtime/blob/b21aaced1b45c199d8ec9e35c4072669ed16f973/src/robotics_runtime/telemetry.py#L44)
+[View source](https://github.com/johnhenning/robotics-runtime/blob/3f4e279c4e5be5279a2fcb5aeeab806518dcc434/src/robotics_runtime/telemetry.py#L44)
