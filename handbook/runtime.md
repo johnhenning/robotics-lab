@@ -30,26 +30,20 @@ The scheduler is header-only for C++ callers. Add the repository with CMake `add
   cargo test --locked --manifest-path native/Cargo.toml
   uv build --python 3.14 --wheel native --out-dir dist
   uv pip install --python .venv/bin/python --no-deps --reinstall dist/robotics_transport-*.whl
-  uv run --no-sync python -c 'import robotics_transport'
   uv run --no-sync pytest -q
+  cd ..
+  uv run --project robotics-core --no-sync robotics-lab/examples/handbook/transport.py
 )
 ```
 
-Use a single matching transport wheel in `dist`. Build it for each target platform. Maturin builds the PyO3 bridge with the crate's `python` feature. The core Python package also works without the extension, but creating a channel requires it. An exact `uv sync` can remove the extra wheel. Reinstall it after syncing, or use the overlay in `robotics-lab/run-navigation.sh`.
+Build the transport wheel on each target platform. Keep a single matching wheel in `robotics-core/dist` before installing. The final command [checks delivery](#verify-delivery-and-freshness) through the installed extension. Maturin builds the PyO3 bridge with the crate's `python` feature. The core Python package also works without the extension, but creating a channel requires it. An exact `uv sync` can remove the extra wheel. Reinstall it after syncing, or use the overlay in `robotics-lab/run-navigation.sh`.
 
 ## Schedule a finite lane
 
-```sh
-uv run --project robotics-runtime --no-sync python - <<'PY'
-from robotics_runtime import Task, run
-from robotics_runtime.telemetry import summarize
+The [scheduler example](https://github.com/johnhenning/robotics-lab/blob/main/examples/handbook/schedule.py) checks that all 30 callbacks run in order. It prints deadline misses, budget overruns, completion rate in Hz and response times in nanoseconds.
 
-samples = []
-trace = run([Task(33_333_333, 30, samples.append, budget_ns=15_000_000)])
-assert samples == list(range(30))
-report = summarize(trace)[0]
-print(report.misses, report.overruns, report.completion_hz, report.response_ns)
-PY
+```sh
+uv run --project robotics-runtime --no-sync robotics-lab/examples/handbook/schedule.py
 ```
 
 One dispatch runs one non-preemptive lane on the caller. Each task releases at `phase_ns + index * period_ns`. The default deadline is one period after release. A blocked callback delays all ready work on that lane. A callback exception stops the lane. The GIL is released during native waits and reacquired for Python callbacks.
@@ -77,22 +71,10 @@ Run `uv run --project robotics-runtime --no-sync python robotics-runtime/example
 
 ## Verify delivery and freshness
 
-```sh
-uv run --project robotics-core --no-sync python - <<'PY'
-from robotics_core import Stamp
-from robotics_core.transport import Channel
+Rerun the [transport check](https://github.com/johnhenning/robotics-lab/blob/main/examples/handbook/transport.py) after changing the native bridge. It sends one simulated camera frame, checks that it stays unavailable until its release, and verifies an age of 50 ns and a wait of 30 ns before printing queue statistics.
 
-q = Channel(frame="camera", clock="sim", policy="fifo", capacity=2,
-            max_age_ns=50_000_000, max_payload_bytes=4096)
-assert q.send(0, Stamp("camera", "sim", 100, 120), b"frame")
-assert q.receive(119, "sim") is None
-message = q.receive(150, "sim")
-assert message and message.sequence == 0
-assert q.timing()["last_age_ns"] == 50
-assert q.timing()["last_wait_ns"] == 30
-q.close()
-print(q.stats())
-PY
+```sh
+uv run --project robotics-core --no-sync robotics-lab/examples/handbook/transport.py
 ```
 
 Use one producer, one frame and one clock per channel. Sequence IDs must increase. Acquisition and availability timestamps may stay equal or increase. Start a fresh channel after a clock reset. FIFO rejects a full send and permits retrying the same sequence. The `latest` policy requires capacity one and overwrites pending data. Closing stops sends while queued samples can still drain.
