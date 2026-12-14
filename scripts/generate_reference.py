@@ -191,8 +191,8 @@ def index() -> str:
             "to the latest commit affecting each repository's `src` tree.",
             "",
             "```sh",
-            "python3.12 robotics-lab/scripts/generate_reference.py --workspace .",
-            "python3.12 robotics-lab/scripts/generate_reference.py --workspace . --check",
+            "uv run --no-project --python 3.12 python robotics-lab/scripts/generate_reference.py --workspace .",
+            "uv run --no-project --python 3.12 python robotics-lab/scripts/generate_reference.py --workspace . --check",
             "```",
             "",
         ]

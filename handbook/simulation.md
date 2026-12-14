@@ -28,7 +28,7 @@ Use `--obstacle seeded` to vary crate placement. Add `--paced` for scheduler mea
 Read the first yield from the crossing run. The frame records the velocity applied during the preceding interval and the controller request for the next one. Delay and manual overrides can make them differ.
 
 ```sh
-python3 - <<'PY'
+uv run --no-project --python 3.12 python - <<'PY'
 import json
 from pathlib import Path
 

@@ -25,6 +25,6 @@ Class blocks include public annotated fields, defaults, constructors and methods
 Use Python 3.12 from the workspace containing all 13 sibling checkouts. Update their local `origin/main` references first. The generator reads Git objects without importing packages or including uncommitted edits. Source links point to the latest commit affecting each repository's `src` tree.
 
 ```sh
-python3.12 robotics-lab/scripts/generate_reference.py --workspace .
-python3.12 robotics-lab/scripts/generate_reference.py --workspace . --check
+uv run --no-project --python 3.12 python robotics-lab/scripts/generate_reference.py --workspace .
+uv run --no-project --python 3.12 python robotics-lab/scripts/generate_reference.py --workspace . --check
 ```

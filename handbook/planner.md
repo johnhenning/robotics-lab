@@ -14,7 +14,7 @@ sh robotics-lab/run-navigation.sh reports/after --modes crossing \
 ```
 
 ```sh
-python3 - <<'PY'
+uv run --no-project --python 3.12 python - <<'PY'
 import json
 from pathlib import Path
 for seed in (925, 932):
