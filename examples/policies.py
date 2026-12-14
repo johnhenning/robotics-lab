@@ -19,19 +19,82 @@ REVISIONS = {
 }
 
 
-# The experimental policy uses the same verified checkpoint as baseline TQC.
-DIGESTS["tqc-ramp"] = DIGESTS["tqc"]
-REVISIONS["tqc-ramp"] = REVISIONS["tqc"]
+# The experimental policies use the same verified checkpoint as baseline TQC.
+TQC_VARIANTS = ("tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror")
+for variant in TQC_VARIANTS:
+    DIGESTS[variant] = DIGESTS["tqc"]
+    REVISIONS[variant] = REVISIONS["tqc"]
 
 
 def _path(name: str, root: Path) -> Path:
-    checkpoint = "tqc" if name == "tqc-ramp" else name
+    checkpoint = "tqc" if name in TQC_VARIANTS else name
     return root / ("humanoid-" + checkpoint) / "actor.npz"
 
 
-def ramp_observation(obs: np.ndarray, step: int) -> np.ndarray:
-    """Rotate the Humanoid-v5 world basis over the first 200 actor calls (1-based)."""
-    angle = -0.198 * min(1.0, step / 200)
+def compensate_ballast(obs: np.ndarray) -> tuple[np.ndarray, float]:
+    """Restore the stock Humanoid-v5 observation basis using only the observed mass."""
+    if obs.shape != (348,):
+        raise ValueError("Expected Humanoid-v5 observation")
+    torso, total = 8.907462370478262, 42.11603049212989
+    added = obs[54] - torso
+    if not -1e-9 <= added <= total * 0.25 + 1e-9:
+        raise ValueError("Unexpected Humanoid torso mass")
+    if added <= 1e-9:
+        return obs, 1.0
+    out = obs.copy()
+    before = obs[45:175].reshape(-1, 10)
+    after = out[45:175].reshape(-1, 10)
+    # Translate inertia and first moments to the nominal center of mass.
+    shift = added / total / obs[54] * obs[51:54]
+    x, y, z = shift
+    sx, sy, sz, m = before[:, 6:].T
+    after[:, 0] += 2 * (y * sy + z * sz) + m * (y * y + z * z)
+    after[:, 1] += 2 * (x * sx + z * sz) + m * (x * x + z * z)
+    after[:, 2] += 2 * (x * sx + y * sy) + m * (x * x + y * y)
+    after[:, 3] -= x * sy + y * sx + m * x * y
+    after[:, 4] -= x * sz + z * sx + m * x * z
+    after[:, 5] -= y * sz + z * sy + m * y * z
+    after[:, 6:9] += m[:, None] * shift
+    after[0] *= torso / obs[54]
+    velocities = out[175:253].reshape(-1, 6)
+    velocities[:, 3:] -= np.cross(velocities[:, :3], shift)
+    return out, float(1.0 + added / total)
+
+
+def _mirror_joints(joints: np.ndarray, *, actuators: bool = False) -> np.ndarray:
+    """Swap legs and arms, accounting for the different abdominal motor order."""
+    out = joints[[0, 1, 2, 7, 8, 9, 10, 3, 4, 5, 6, 14, 15, 16, 11, 12, 13]]
+    out[[1 if actuators else 0, 2, 11, 12, 14, 15]] *= -1
+    return out
+
+
+def mirror_observation(obs: np.ndarray) -> np.ndarray:
+    """Reflect Humanoid-v5 observations across XZ, including both legs and arms."""
+    if obs.shape != (348,):
+        raise ValueError("Expected Humanoid-v5 observation")
+    out = obs.copy()
+    out[[2, 4, 23, 25, 27]] *= -1
+    for start in (5, 28, 253):
+        out[start : start + 17] = _mirror_joints(obs[start : start + 17])
+    bodies = [0, 1, 2, 6, 7, 8, 3, 4, 5, 11, 12, 9, 10]
+    for start, width, negate in (
+        (45, 10, [3, 5, 7]),  # XY, YZ and Y first moment
+        (175, 6, [0, 2, 4]),  # Angular and linear velocities
+        (270, 6, [0, 2, 4]),  # Torques and forces
+    ):
+        end = start + 13 * width
+        block = obs[start:end].reshape(13, width)[bodies]
+        block[:, negate] *= -1
+        out[start:end] = block.ravel()
+    return out
+
+
+def ramp_observation(
+    obs: np.ndarray, step: int, *, soft: bool = False, offset: float = 0.0
+) -> np.ndarray:
+    """Rotate the observation basis over 200 calls, or 100 with smooth onset."""
+    p = min(1.0, step / 100)
+    angle = -0.22 * ((3 - 2 * p) * p**2) + offset if soft else -0.198 * min(1.0, step / 200)
     x = obs.copy()
     a, b = math.cos(angle / 2), math.sin(angle / 2)
     c, s = math.cos(angle), math.sin(angle)
@@ -76,6 +139,8 @@ class Actor:
             raise ValueError("Unknown actor")
         self.name = name
         self._steps = 0
+        self._mirrored = False
+        self._mirror_yaw = 0.0
         path = _path(name, root or directory())
         with np.load(path, allow_pickle=False) as arrays:
             self.weights = dict(arrays)
@@ -91,9 +156,22 @@ class Actor:
         if observation.shape != (348,) or not np.isfinite(observation).all():
             raise ValueError("Expected a finite Humanoid-v5 observation")
         p = self.weights
-        if self.name == "tqc-ramp":
-            observation = ramp_observation(observation, self._steps + 1)
-        if self.name in ("tqc", "tqc-ramp"):
+        gain = 1.0
+        soft = self.name in ("tqc-soft", "tqc-mirror")
+        if self.name == "tqc-mirror":
+            # Latch once per episode using only the observed lateral velocity.
+            if not self._mirrored and observation[23] < -0.85:
+                self._mirrored = True
+                self._mirror_yaw = -0.10
+            if self._mirrored:
+                observation = mirror_observation(observation)
+        if self.name == "tqc-ballast":
+            observation, gain = compensate_ballast(observation)
+        if self.name in TQC_VARIANTS:
+            observation = ramp_observation(
+                observation, self._steps + 1, soft=soft, offset=self._mirror_yaw
+            )
+        if self.name != "ppo":
             # Frozen VecNormalize statistics, ReLU trunk, squashed mean.
             x = np.clip((observation - p["mean"]) / np.sqrt(p["var"] + 1e-8), -10, 10).astype(
                 np.float32
@@ -107,7 +185,14 @@ class Actor:
             x = np.tanh(observation.astype(np.float32) @ p["w1"] + p["b1"])
             x = np.tanh(x @ p["w2"] + p["b2"])
             act = np.clip(x @ p["w3"] + p["b3"], -0.4, 0.4)
+        if gain > 1.0:
+            act = np.clip(act * np.float32(gain), -0.4, 0.4)
         if act.shape != (17,) or not np.isfinite(act).all():
             raise ValueError("Invalid policy output")
+        if self._mirrored:
+            act = _mirror_joints(act, actuators=True)
+            self._mirror_yaw *= 0.97
+        if soft and self._steps < 10:
+            act *= 0.8
         self._steps += 1
         return act
