@@ -1,29 +1,31 @@
-"""Build from the stack checkout using the same headers as the standalone bindings."""
+"""Build from public header wheels and optionally enable the private supervisor."""
 
 from pathlib import Path
+from runpy import run_path
 
-from pybind11.setup_helpers import Pybind11Extension
+from pybind11.setup_helpers import Pybind11Extension, build_ext
 from setuptools import setup
 
-root = Path(__file__).resolve().parents[2]
-sources = (
-    "robotics-belief/include",
-    "perception-lab/include",
-    "prediction-lab/src/prediction_lab/include",
-    "motion-planning-lab/include",
-    "reasoning-lab/src/reasoning_lab/include",
-    "control-lab/src/control_lab/include",
-    "robotics-safety/include",
-)
-includes = [Path("include"), *(root / path for path in sources)]
+# Isolated build backends do not put the source directory on sys.path.
+includes = run_path("header_paths.py")["includes"]
+
+
+class BuildWarehouse(build_ext):
+    def build_extensions(self) -> None:
+        # The optional supervisor can change without touching the binding source.
+        self.force = True
+        super().build_extensions()
+
+
 setup(
+    cmdclass={"build_ext": BuildWarehouse},
     ext_modules=[
         Pybind11Extension(
             "robolab_warehouse",
             ["src/bindings.cpp"],
             include_dirs=list(map(str, includes)),
-            depends=[str(header) for folder in includes for header in folder.glob("*/*.hpp")],
+            depends=["pyproject.toml", *map(str, Path("include").glob("*/*.hpp"))],
             cxx_std=20,
         )
-    ]
+    ],
 )

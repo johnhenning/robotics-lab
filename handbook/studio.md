@@ -1,5 +1,7 @@
 # Run a simulation in Studio
 
+For a new checkout, first [build and run the stack](./builds.md).
+
 Open `/robolab` and select **Live**. Check the source above the page title
 before touching the controls. Everyone connected to this server shares one
 live simulation. **Pause**, **Reset** and configuration changes affect that
@@ -157,7 +159,7 @@ footprint. Stopping alone cannot resolve every crossing.
 ### Extend the warehouse loop
 
 Each package owns its algorithm headers. The integration checkout builds
-`native/` against the adjacent repositories with C++20 and pybind11.
+`native/` against installed header wheels with C++20 and pybind11.
 Start in `native/include/warehouse/pipeline.hpp` for the call order,
 `sensing.hpp` for observation processing and `gate.hpp` for delayed
 commands. Add a configurable method to `WAREHOUSE_METHODS` in
@@ -166,8 +168,9 @@ package and its Python reference to the matching component. Update the
 Studio control labels in robotics-viz. Keep simulator truth outside
 `Pipeline::step`.
 
-From the parent workspace, rebuild after editing sibling headers and run
-the standalone C++ tests and the full trace comparison.
+After [refreshing the provider pins](./builds.md#change-a-provider), run
+the standalone C++ tests and the full trace comparison from the supervised
+parent workspace.
 
 ```sh
 uv sync --reinstall-package robolab-warehouse
@@ -568,9 +571,10 @@ To extend the runner, start with [Body::step](https://github.com/johnhenning/rob
 owns the stock Gymnasium task definitions.
 [Actor](https://github.com/johnhenning/control-lab/blob/main/src/control_lab/include/control_lab/actor.hpp)
 owns deterministic inference. Keep the Python reference in sync and add
-paired cases to `examples/check_bodies.py`. After editing a sibling
-header run `uv sync --reinstall-package robolab-bodies` in the parent
-workspace. Build with a C++20 compiler and the adjacent checkouts.
+paired cases to `examples/check_bodies.py`. After a header change,
+[update the integration lock](./builds.md#change-a-provider) first. Rebuild
+the parent environment with `uv sync --reinstall-package robolab-bodies`.
+The build requires a C++20 compiler.
 
 ## Troubleshoot a live run
 

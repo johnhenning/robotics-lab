@@ -1,0 +1,54 @@
+[project]
+name = "robolab-stack"
+version = "0.1.0"
+description = "Public integration environments for the RoboLab simulation launchers"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "robotics-lab",
+    "robotics-core",
+    "robotics-sim",
+    "perception-lab",
+    "prediction-lab",
+    "robolab-methods",
+]
+
+[dependency-groups]
+control = ["control-lab", "motion-planning-lab", "reasoning-lab"]
+headers = [{include-group = "control"}, "robotics-belief"]
+estimation = ["numpy>=2.3.3,<3", "robotics-belief", "robotics-transport"]
+beliefs = [{include-group = "estimation"}, "robotics-viz"]
+corridor = [{include-group = "control"}, "robotics-bench", "robotics-viz"]
+scheduled = [{include-group = "corridor"}, "robotics-runtime"]
+navigation = [
+    {include-group = "control"},
+    {include-group = "estimation"},
+    "robotics-runtime",
+    "robolab-warehouse",
+]
+studio = [
+    {include-group = "navigation"},
+    "robotics-bench",
+    "robotics-viz",
+    "robolab-bodies",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+robotics-lab = {path = "..", editable = true}
+robolab-warehouse = {path = "../native"}
+robolab-bodies = {path = "../bodies"}
+robolab-methods = {git = "https://github.com/johnhenning/robotics-core.git", rev = "f896371374e541a0773c1a7c9e1d1441df443a6a", subdirectory = "methods"}
+robotics-core = {git = "https://github.com/johnhenning/robotics-core.git", branch = "main"}
+robotics-transport = {git = "https://github.com/johnhenning/robotics-core.git", branch = "main", subdirectory = "native"}
+robotics-belief = {git = "https://github.com/johnhenning/robotics-belief.git", branch = "main"}
+robotics-bench = {git = "https://github.com/johnhenning/robotics-bench.git", branch = "main"}
+robotics-runtime = {git = "https://github.com/johnhenning/robotics-runtime.git", branch = "main"}
+robotics-sim = {git = "https://github.com/johnhenning/robotics-sim.git", branch = "main"}
+robotics-viz = {git = "https://github.com/johnhenning/robotics-viz.git", branch = "main"}
+control-lab = {git = "https://github.com/johnhenning/control-lab.git", branch = "main"}
+motion-planning-lab = {git = "https://github.com/johnhenning/motion-planning-lab.git", branch = "main"}
+perception-lab = {git = "https://github.com/johnhenning/perception-lab.git", branch = "main"}
+prediction-lab = {git = "https://github.com/johnhenning/prediction-lab.git", branch = "main"}
+reasoning-lab = {git = "https://github.com/johnhenning/reasoning-lab.git", branch = "main"}
