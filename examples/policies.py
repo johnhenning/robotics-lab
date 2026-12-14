@@ -20,7 +20,8 @@ REVISIONS = {
 
 
 # The experimental policies use the same verified checkpoint as baseline TQC.
-TQC_VARIANTS = ("tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror", "tqc-track", "tqc-load")
+LOAD_VARIANTS = ("tqc-load", "tqc-identify")
+TQC_VARIANTS = ("tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror", "tqc-track", *LOAD_VARIANTS)
 for variant in TQC_VARIANTS:
     DIGESTS[variant] = DIGESTS["tqc"]
     REVISIONS[variant] = REVISIONS["tqc"]
@@ -155,11 +156,11 @@ class Actor:
 
     def action(self, observation: np.ndarray) -> np.ndarray:
         """Match the deterministic actor output for the standard 17 motor bounds."""
-        if self.name == "tqc-load":
+        if self.name in LOAD_VARIANTS:
             if self.estimator is None:
                 from payload import BlindPayload
 
-                self.estimator = BlindPayload()
+                self.estimator = BlindPayload(identify=self.name == "tqc-identify")
             observation = self.estimator.reconstruct(observation)
         if observation.shape != (348,) or not np.isfinite(observation).all():
             raise ValueError("Expected a finite Humanoid-v5 observation")

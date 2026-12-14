@@ -44,6 +44,10 @@ def trial(
             applied_y=applied,
             payload_kg=frame.get("payload_kg"),
             estimated_payload=frame.get("estimated_payload"),
+            identified_payload=frame.get("identified_payload"),
+            identified_offset_m=frame.get("identified_offset_m"),
+            traction_mode=frame.get("traction_mode"),
+            contact_ratio=frame.get("contact_ratio"),
             load_gain=frame.get("load_gain"),
             control_rms=frame["control_rms"],
             conditions=conditions,
@@ -54,6 +58,7 @@ def trial(
             mean_abs_y_m=fmean(path),
             peak_abs_y_m=max(path),
             actor_sha256=frame.get("actor_sha256"),
+            first_step_ms=times[0],
             p95_ms=float(np.percentile(times, 95)),
         ), times
     finally:

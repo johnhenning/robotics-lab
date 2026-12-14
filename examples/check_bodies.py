@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import numpy as np
 import worker
-from benchmark_conditions import push_step
+from benchmark_conditions import diagnostics, push_step
 from payload import BlindPayload
 from policies import (
     DIGESTS,
@@ -52,6 +52,11 @@ def reject_invalid() -> None:
         ("humanoid", {"impulse_y": 1, "impulse_step": True}),
         ("humanoid", {"impulse_step": 40}),
         ("ant", {"policy": "tqc-track"}),
+        ("ant", {"policy": "tqc-identify"}),
+        ("humanoid", {"policy": "traction"}),
+        ("swimmer", {"payload_offset_m": 0.05}),
+        ("humanoid", {"payload_offset_m": -0.05}),
+        ("humanoid", {"payload": 0.10, "payload_offset_m": 0.06}),
         ("swimmer", {"policy": "sprint"}),
         ("ant", {"effort": "0.3"}),
         ("humanoid", {"effort": float("nan")}),
@@ -92,6 +97,7 @@ def check_ramp() -> None:
             "tqc-mirror",
             "tqc-track",
             "tqc-load",
+            "tqc-identify",
         ]
         with np.testing.assert_raises_regex(ValueError, "Unexpected actor weights"):
             Actor("tqc-ramp")
@@ -328,10 +334,83 @@ def check_conditions() -> None:
             assert abs(b["lateral_m"]) < abs(a["lateral_m"]) and b["forward_m"] > 50
 
 
+def check_traction() -> None:
+    for backend in ("cpp", "python"):
+        for mu, expected in ((0.3, "low"), (0.4, "blend"), (1.0, "sprint")):
+            settings = dict(backend=backend, friction=mu, payload=0.1, effort=0.8)
+            with (
+                closing(Body("ant", 21801, dict(settings, policy="sprint"))) as sprint,
+                closing(Body("ant", 21801, dict(settings, policy="traction"))) as adaptive,
+            ):
+                for tick in range(65):
+                    a, b = sprint.step(), adaptive.step()
+                    assert b["steps"] == tick and b["traction_mode"] == "sampling"
+                    assert a["body"] == b["body"] and a["control_rms"] == b["control_rms"]
+                chosen = native_step(adaptive) if backend == "cpp" else adaptive.step()
+                assert chosen["steps"] == 65 and chosen["traction_mode"] == expected
+                ratio = chosen["contact_ratio"]
+                if expected == "low":
+                    assert 0 <= ratio < 0.365
+                elif expected == "blend":
+                    assert 0.365 <= ratio < 0.58
+                else:
+                    assert ratio is None or ratio >= 0.58
+                for _ in range(30):
+                    frame = adaptive.step()
+                    assert (frame["traction_mode"], frame["contact_ratio"]) == (expected, ratio)
+
+
+def check_identification() -> None:
+    # Diagnostics can run without weights. Missing and zero-mass positions are unobservable.
+    rows = [
+        dict(
+            policy="tqc-identify",
+            lateral_m=y,
+            conditions={"payload": p},
+            identified_payload=p,
+            identified_offset_m=x,
+        )
+        for y, p, x in ((3, 0, None), (2, 0.1, None), (1, 0.15, 0.02))
+    ]
+    report = diagnostics(rows)
+    assert report["identified_offset_m_count"] == 1 and report["identified_offset_m_mae_mm"] == 20
+    assert report["final_drift_over_2m"] == 1 and report["final_drift_max_m"] == 3
+    if "tqc-identify" not in available():
+        return
+    for backend in ("cpp", "python"):
+        for load, offset in ((0.0, 0.0), (0.10, -0.05), (0.15, 0.05)):
+            settings = dict(backend=backend, effort=0.3, payload=load, payload_offset_m=offset)
+            with (
+                closing(Body("humanoid", 24101, dict(settings, policy="tqc-load"))) as old,
+                closing(Body("humanoid", 24101, dict(settings, policy="tqc-identify"))) as new,
+            ):
+                for tick in range(24):
+                    a = old.step()
+                    b = native_step(new) if backend == "cpp" and tick == 1 else new.step()
+                    for key in (
+                        "body",
+                        "episode_return",
+                        "control_rms",
+                        "estimated_payload",
+                        "load_gain",
+                    ):
+                        assert a[key] == b[key]
+                    if not tick:
+                        assert b["identified_payload"] is None and b["identified_offset_m"] is None
+                    else:
+                        assert abs(b["identified_payload"] - load) < 0.0001
+                        if load:
+                            assert abs(b["identified_offset_m"] - offset) < 0.0002
+                        else:
+                            assert b["identified_offset_m"] is None
+
+
 if __name__ == "__main__":
     reject_invalid()
     check_ramp()
     check_load()
+    check_traction()
+    check_identification()
     check_conditions()
     # A reproducible high-effort failure of the open-loop signal.
     for backend in ("cpp", "python"):
@@ -349,6 +428,6 @@ if __name__ == "__main__":
             "pulse",
             "wave",
             *(available() if mode == "humanoid" else ["gait"]),
-            *(["heading", "stride", "sprint"] if mode == "ant" else []),
+            *(["heading", "stride", "sprint", "traction"] if mode == "ant" else []),
         ]:
             compare(mode, policy)

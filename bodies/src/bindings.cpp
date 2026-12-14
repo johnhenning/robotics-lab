@@ -13,6 +13,7 @@ namespace {
 // No raw addresses, caller-supplied model blobs or borrowed simulation state.
 struct ArticulatedRunner {
     std::unique_ptr<robolab::Body> body;
+    bool identify = false;
     std::mutex mutex;
 
     ArticulatedRunner(const std::string &task, py::object model, py::object data, Array obs,
@@ -35,21 +36,32 @@ struct ArticulatedRunner {
                             std::vector<double>(values.data(), values.data() + values.size()));
         }
         robolab::Gait parameters;
-        if (policy == "gait" || policy == "heading" || policy == "stride" || policy == "sprint") {
-            parameters = {gait["frequency_hz"].cast<double>(),
-                          gait["bias"].cast<std::vector<double>>(),
-                          gait["amplitude"].cast<std::vector<double>>(),
-                          gait["phase"].cast<std::vector<double>>()};
-            if (policy == "sprint" || (policy == "stride" && gait.contains("feedback"))) {
+        std::optional<robolab::Gait> blend;
+        if (policy == "gait" || policy == "heading" || policy == "stride" ||
+            policy == "sprint" || policy == "traction") {
+            const auto read_oscillator = [](robolab::Gait &out, const py::dict &values) {
+                out.frequency = values["frequency_hz"].cast<double>();
+                out.bias = values["bias"].cast<std::vector<double>>();
+                out.amplitude = values["amplitude"].cast<std::vector<double>>();
+                out.phase = values["phase"].cast<std::vector<double>>();
+            };
+            read_oscillator(parameters, gait);
+            if (policy == "sprint" || policy == "traction" ||
+                (policy == "stride" && gait.contains("feedback"))) {
                 auto feedback = gait["feedback"].cast<py::dict>();
                 parameters.steering = feedback["steering"].cast<double>();
                 parameters.yaw_rate = feedback["yaw_rate"].cast<double>();
                 parameters.velocity = feedback["velocity"].cast<double>();
                 parameters.displacement = feedback["displacement"].cast<double>();
             }
+            if (policy == "traction") {
+                blend = parameters; // Keep Sprint feedback on all surfaces.
+                read_oscillator(*blend, gait["blend"].cast<py::dict>());
+            }
         }
         std::array<std::vector<unsigned char>, 2> models;
-        if (references.size() != (policy == "tqc-load" ? 2u : 0u))
+        identify = policy == "tqc-identify";
+        if (references.size() != (policy == "tqc-load" || identify ? 2u : 0u))
             throw std::invalid_argument("Unexpected number of reference models");
         for (std::size_t i = 0; i < references.size(); ++i) {
             py::object ref = references[i];
@@ -62,7 +74,7 @@ struct ArticulatedRunner {
         body = std::make_unique<robolab::Body>(
             task, std::span(bytes.data(), bytes.size()), std::span(state.data(), state.size()),
             std::span(obs.data(), obs.size()), policy, effort, std::move(tensors),
-            std::move(parameters), impulse_y, impulse_step, models[0], models[1]);
+            std::move(parameters), impulse_y, impulse_step, models[0], models[1], std::move(blend));
     }
 
     py::dict step() {
@@ -80,9 +92,17 @@ struct ArticulatedRunner {
             "reward"_a = f.reward, "segments"_a = f.segments, "radii"_a = f.radii,
             "contacts"_a = f.contacts, "episode_return"_a = f.total, "forward_m"_a = f.forward,
             "lateral_m"_a = f.lateral, "inference_ms"_a = f.inference_ms);
+        if (!f.traction_mode.empty()) {
+            frame["traction_mode"] = f.traction_mode;
+            frame["contact_ratio"] = py::cast(f.contact_ratio);
+        }
         if (f.load_gain) {
             frame["estimated_payload"] = py::cast(f.estimated_payload);
             frame["load_gain"] = *f.load_gain;
+        }
+        if (identify) {
+            frame["identified_payload"] = py::cast(f.identified_payload);
+            frame["identified_offset_m"] = py::cast(f.identified_offset_m);
         }
         return frame;
     }

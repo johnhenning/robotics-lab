@@ -12,8 +12,16 @@ import numpy as np
 from benchmark_bodies import Record, summarize, trial
 
 POLICIES = {
-    "ant": ("heading", "stride", "sprint"),
-    "humanoid": ("tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror", "tqc-track", "tqc-load"),
+    "ant": ("heading", "stride", "sprint", "traction"),
+    "humanoid": (
+        "tqc-ramp",
+        "tqc-soft",
+        "tqc-ballast",
+        "tqc-mirror",
+        "tqc-track",
+        "tqc-load",
+        "tqc-identify",
+    ),
 }
 COMMON: dict[str, dict[str, float]] = {
     "stock": {},
@@ -37,6 +45,16 @@ EXTRA_LOAD = {
     "slick-125": {"payload": 0.125, "friction": 0.4},
     "slick-1375": {"payload": 0.1375, "friction": 0.4},
     "slick-150": {"payload": 0.15, "friction": 0.4},
+    "front-100": {"payload": 0.1, "payload_offset_m": 0.05},
+    "rear-100": {"payload": 0.1, "payload_offset_m": -0.05},
+    "front-150": {"payload": 0.15, "payload_offset_m": 0.05},
+    "rear-150": {"payload": 0.15, "payload_offset_m": -0.05},
+}
+SURFACES = {
+    "ice": {"friction": 0.3},
+    "ice-loaded": {"friction": 0.3, "payload": 0.1},
+    "damp": {"friction": 0.5},
+    "damp-loaded": {"friction": 0.5, "payload": 0.1},
 }
 
 
@@ -67,6 +85,36 @@ def matched(rows: list[Record], baseline: list[Record]) -> Record:
     )
 
 
+def diagnostics(rows: list[Record]) -> Record:
+    """Report tail risks over all starts and fit errors where an estimate exists."""
+    drift = [r["lateral_m"] for r in rows]
+    result = dict(
+        final_drift_p95_m=float(np.percentile(drift, 95)),
+        final_drift_max_m=max(drift),
+        final_drift_over_2m=sum(y > 2 for y in drift),
+    )
+    if rows[0]["policy"] == "traction":
+        result["gaits"] = {
+            gait: sum(r["traction_mode"] == gait for r in rows)
+            for gait in ("sampling", "low", "blend", "sprint")
+        }
+    if rows[0]["policy"] in ("tqc-load", "tqc-identify"):
+        for field, truth, scale, unit in (
+            ("estimated_payload", "payload", 100, "pp"),
+            ("identified_payload", "payload", 100, "pp"),
+            ("identified_offset_m", "payload_offset_m", 1000, "mm"),
+        ):
+            errors = [
+                scale * abs(r[field] - r["conditions"].get(truth, 0.0))
+                for r in rows
+                if r.get(field) is not None
+                and (unit != "mm" or r["conditions"].get("payload", 0.0) > 0)
+            ]
+            result[f"{field}_count"] = len(errors)
+            result[f"{field}_mae_{unit}"] = fmean(errors) if errors else None
+    return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -79,7 +127,7 @@ def main() -> None:
         choices=POLICIES["humanoid"],
         nargs="+",
         help="Use the first policy as the paired baseline",
-        default=POLICIES["humanoid"],
+        default=POLICIES["humanoid"][:-1],
     )
     parser.add_argument(
         "--ant-policies",
@@ -95,7 +143,7 @@ def main() -> None:
         metavar=("FIRST", "LAST"),
         help="Sample an inclusive 1-based Humanoid step for each seed (default 40 40)",
     )
-    parser.add_argument("--cases", choices=COMMON | BALANCE | EXTRA_LOAD, nargs="+")
+    parser.add_argument("--cases", choices=COMMON | BALANCE | EXTRA_LOAD | SURFACES, nargs="+")
     parser.add_argument("--ant-effort", type=float, default=0.6)
     args = parser.parse_args()
     if args.start < 0 or args.count < 1 or args.output.exists() or not 0 <= args.ant_effort <= 1:
@@ -123,6 +171,8 @@ def main() -> None:
         policies = args.humanoid_policies if mode == "humanoid" else args.ant_policies
         effort = args.ant_effort if mode == "ant" else 0.3
         cases = COMMON if mode == "ant" else COMMON | BALANCE
+        if args.cases:
+            cases = cases | SURFACES
         if args.cases and mode == "humanoid":
             cases = cases | EXTRA_LOAD
         for case, conditions in cases.items():
@@ -148,6 +198,7 @@ def main() -> None:
                     case=case,
                     **summarize(rows, elapsed[policy]),
                     pushes_delivered=sum(r["applied_y"] != 0 for r in rows),
+                    **diagnostics(rows),
                     **matched(rows, grouped[policies[0]]),
                 )
                 summaries.append(summary)

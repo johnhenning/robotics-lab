@@ -26,6 +26,8 @@ class PayloadEstimator {
     std::array<double, 45> initial_{};
     unsigned tick_ = 0;
     std::optional<double> estimate_;
+    bool identify_;
+    std::optional<double> identified_payload_, identified_offset_m_;
     float gain_ = 1.f;
     double adjustment_ = 0.;
 
@@ -54,6 +56,99 @@ class PayloadEstimator {
         return result;
     }
 
+    // Resolve a translated torso-like payload in the stock XZ principal plane.
+    // Each evaluation starts from the same immutable mass properties.
+    static void configure(mjModel *m, const mjModel *stock, int i, double p, double x) {
+        const double m0 = stock->body_mass[i], added = p * mj_getTotalmass(stock);
+        m->body_mass[i] = m0 + added;
+        m->body_ipos[3 * i] = stock->body_ipos[3 * i] + added / (m0 + added) * x;
+        const auto *q = stock->body_iquat + 4 * i;
+        const auto *inertia = stock->body_inertia + 3 * i;
+        auto *out = m->body_inertia + 3 * i;
+        auto *axes = m->body_iquat + 4 * i;
+        const double scale = 1. + added / m0;
+        const double a = inertia[0] * scale, b = inertia[1] * scale, c = inertia[2] * scale;
+        if (x == 0. || added == 0.) {
+            std::copy_n(q, 4, axes);
+            out[0] = a;
+            out[1] = b;
+            out[2] = c;
+            return;
+        }
+        const double cos0 = 1. - 2. * q[2] * q[2], sin0 = 2. * q[0] * q[2];
+        const double parallel = m0 * added / (m0 + added) * x * x;
+        const double xx = a * cos0 * cos0 + c * sin0 * sin0;
+        const double zz = a * sin0 * sin0 + c * cos0 * cos0 + parallel;
+        const double xz = (c - a) * sin0 * cos0;
+        const double spread = std::hypot(xx - zz, 2. * xz);
+        const double half = 0.25 * std::atan2(-2. * xz, xx - zz);
+        out[0] = (xx + zz + spread) / 2.;
+        out[1] = b + parallel;
+        out[2] = (xx + zz - spread) / 2.;
+        axes[0] = std::cos(half);
+        axes[1] = axes[3] = 0.;
+        axes[2] = std::sin(half);
+    }
+
+    void identify(Values state, Values previous, double estimate) {
+        const int i = mj_name2id(stock_.get(), mjOBJ_BODY, "torso");
+        if (i < 1 || stock_->body_mass[i] <= 0. || stock_->body_iquat[4 * i + 1] != 0. ||
+            stock_->body_iquat[4 * i + 3] != 0. ||
+            stock_->body_inertia[3 * i] <= stock_->body_inertia[3 * i + 2])
+            throw std::invalid_argument("Expected stock Humanoid-v5 torso axes");
+
+        // Never mutate the reconstruction model or read the trial's geometry.
+        Model model(mj_copyModel(nullptr, stock_.get()), mj_deleteModel);
+        if (!model)
+            throw std::runtime_error("Cannot duplicate Humanoid reference model");
+        auto data = allocate(model.get());
+        auto response = [&](double p, double x) {
+            configure(model.get(), stock_.get(), i, p, x);
+            mj_setConst(model.get(), data.get());
+            mj_resetData(model.get(), data.get());
+            populate(data.get(), initial_, previous);
+            mj_forward(model.get(), data.get());
+            for (int j = 0; j < metrics_.frame_skip(); ++j)
+                mj_step(model.get(), data.get());
+            std::array<double, 23> result;
+            std::copy_n(data->qvel, result.size(), result.begin());
+            return result;
+        };
+
+        // Three bounded Gauss-Newton steps on the first velocity response.
+        // At negligible mass the offset is unobservable. Singular fits stay absent.
+        double p = std::clamp(estimate, 0., 0.25), x = 0.;
+        for (int step = 0; step < 3 && p >= 0.001; ++step) {
+            const auto base = response(p, x);
+            const double hp = p < 0.2495 ? 0.0005 : -0.0005;
+            const double hx = x < 0.0795 ? 0.0005 : -0.0005;
+            const auto dpred = response(p + hp, x);
+            const auto dxpred = response(p, x + hx);
+            double aa = 0., ab = 0., bb = 0., ar = 0., br = 0.;
+            for (std::size_t j = 0; j < base.size(); ++j) {
+                const double a = (dpred[j] - base[j]) / hp, b = (dxpred[j] - base[j]) / hx;
+                const double r = state[22 + j] - base[j];
+                aa += a * a;
+                ab += a * b;
+                bb += b * b;
+                ar += a * r;
+                br += b * r;
+            }
+            const double det = aa * bb - ab * ab;
+            if (!std::isfinite(det) || det <= 1e-9 * aa * bb || std::min(aa, bb) < 1e-10)
+                return;
+            const double dp = (ar * bb - br * ab) / det;
+            const double dx = (br * aa - ar * ab) / det;
+            if (!std::isfinite(dp) || !std::isfinite(dx))
+                return;
+            p = std::clamp(p + std::clamp(dp, -0.04, 0.04), 0., 0.25);
+            x = std::clamp(x + std::clamp(dx, -0.04, 0.04), -0.08, 0.08);
+        }
+        identified_payload_ = p;
+        if (p >= 0.001)
+            identified_offset_m_ = x;
+    }
+
     void calibrate(Values state, Values previous) {
         // Project the observed response to the first action onto the
         // difference between unloaded and ten-percent-load predictions.
@@ -74,12 +169,15 @@ class PayloadEstimator {
         gain_ = static_cast<float>(1. + std::clamp(2. * fraction, 0., 0.35));
         const double applied = (static_cast<double>(gain_) - 1.) / 2.;
         adjustment_ = 0.30 * std::clamp((applied - 0.125) / 0.015, 0., 1.);
+        // The optional diagnostic must not change the control estimate or gain.
+        if (identify_)
+            identify(state, previous, fraction);
     }
 
   public:
-    PayloadEstimator(Model stock, Model heavy)
+    PayloadEstimator(Model stock, Model heavy, bool identify = false)
         : stock_(std::move(stock)), heavy_(std::move(heavy)), metrics_("humanoid", stock_.get()),
-          data_(allocate(stock_.get())) {
+          data_(allocate(stock_.get())), identify_(identify) {
         const robotics_sim::BodyMetrics loaded("humanoid", heavy_.get());
         if (loaded.frame_skip() != metrics_.frame_skip() ||
             std::abs(mj_getTotalmass(heavy_.get()) / mj_getTotalmass(stock_.get()) - 1.1) > 1e-9)
@@ -88,6 +186,9 @@ class PayloadEstimator {
 
     float gain() const { return gain_; }
     std::optional<double> estimate() const { return estimate_; }
+
+    std::optional<double> identified_payload() const { return identified_payload_; }
+    std::optional<double> identified_offset_m() const { return identified_offset_m_; }
 
     std::vector<double> reconstruct(Values state, Values previous) {
         const auto finite = [](double v) { return std::isfinite(v); };
