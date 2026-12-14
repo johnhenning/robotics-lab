@@ -60,16 +60,10 @@ The warehouse lane reserves 541 releases at 33,333,333 ns, idling after terminat
 
 ## Score replay without mixing clocks
 
-Use `robotics_bench.timing.read_slam(Path(...))` on a SLAM `release.csv` containing `release_s`, `callback_start_s` and `online_ready_s`. All three columns use seconds on one host timeline. Rows require strictly increasing releases and serial callbacks. The following fixture demonstrates an exact-boundary miss and an unbounded final callback.
+Use `robotics_bench.timing.read_slam` on a SLAM `release.csv` containing `release_s`, `callback_start_s` and `online_ready_s`. All three columns use seconds on one host timeline. Rows require strictly increasing releases and serial callbacks. The [deadline example](https://github.com/johnhenning/robotics-lab/blob/main/examples/handbook/deadlines.py) demonstrates an exact-boundary miss and an unbounded final callback. It prints the p99 release-to-ready latency in milliseconds and the longest streak of misses.
 
 ```sh
-uv run --project robotics-bench --locked python - <<'PY'
-from robotics_bench.timing import summarize
-
-scores = summarize([(0.0, 0.0, 0.02), (0.02, 0.021, 0.027)])
-assert scores["deadlines"] == scores["missed"] == 1
-print(scores["ready_p99_ms"], scores["longest"])
-PY
+uv run --project robotics-bench --locked robotics-lab/examples/handbook/deadlines.py
 ```
 
 | Scorer | Deadline rule | Last sample |

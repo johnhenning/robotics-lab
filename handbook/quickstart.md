@@ -13,17 +13,11 @@ git clone https://github.com/johnhenning/robotics-lab.git
 ```sh
 cd robotics-lab
 uv sync --locked
-uv run --no-sync python - <<'PY'
-from robotics_lab.navigation import Object, Planner
-
-pedestrian = Object(7, (3.0, -1.3), ((3.0, -0.2),), True)
-route = Planner().plan((2.0, 0.0), (9.0, 0.0), [pedestrian], 0.1)
-print(route)
-assert route.decision == "yield" and route.hazard == 7
-PY
+uv run --locked examples/handbook/decision.py
+uv run --locked examples/handbook/decision.py --future-y -2
 ```
 
-The track is outside the lane now. Its future position crosses the route, so the planner requests a hold at the current estimated position. Change the future point to `(3.0, -2.0)` and expect `continue`. Update the assertion too.
+The track is outside the lane now. Its future position crosses the route, so the planner requests a hold at the current estimated position. The second command moves the forecast away from the route and returns `continue`. [Inspect the planner inputs](https://github.com/johnhenning/robotics-lab/blob/main/examples/handbook/decision.py).
 
 ## 2 · Assemble the stack
 
@@ -46,17 +40,10 @@ Use fresh output paths. This script builds sibling dependencies in a uv overlay.
 cd robotics-lab
 sh run-navigation.sh reports/first --modes crossing --seeds 503 \
   --obstacle seeded --guidance interactive
-uv run --locked python - <<'PY'
-import json
-from pathlib import Path
-run = json.loads(Path("reports/first/crossing-503.json").read_text())
-print(run["summary"]["outcome"], len(run["frames"]))
-first = next(f for f in run["frames"] if f["decision"] == "clear_lane")
-print(first["tick"], first["waypoint"], first["reason"])
-PY
+uv run --locked examples/handbook/first_action.py reports/first/crossing-503.json
 ```
 
-The reference run reached the goal in 525 samples. The first lane-clearing action occurred at tick 182. Try `--guidance local` in a different output directory to reproduce contact. Read [how to change the planner](planner.md) before comparing variants.
+[The inspection script](https://github.com/johnhenning/robotics-lab/blob/main/examples/handbook/first_action.py) accepts another action via `--decision yield`. The reference run reached the goal in 525 samples. The first lane-clearing action occurred at tick 182. Try `--guidance local` in a different output directory to reproduce contact. Read [how to change the planner](planner.md) before comparing variants.
 
 ## If a run fails
 
