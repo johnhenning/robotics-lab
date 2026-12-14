@@ -589,7 +589,7 @@ source = { git = "https://github.com/johnhenning/robotics-core.git?subdirectory=
 [[package]]
 name = "robotics-viz"
 version = "0.1.0"
-source = { git = "https://github.com/johnhenning/robotics-viz.git?branch=main#cb8962ffea803e61a670345436e08dee167d010c" }
+source = { git = "https://github.com/johnhenning/robotics-viz.git?branch=main#6c22d792121e9ab368a9d6ebecb5e8dc7691da3e" }
 dependencies = [
     { name = "numpy" },
     { name = "pyarrow" },

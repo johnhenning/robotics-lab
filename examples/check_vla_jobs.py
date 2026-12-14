@@ -5,6 +5,7 @@ import os
 import sys
 from contextlib import closing
 from pathlib import Path
+from subprocess import Popen
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from unittest.mock import patch
@@ -19,13 +20,16 @@ def worker() -> None:
     """Fake a blocking FRAME stream. Deliberately emit logs that must remain private."""
     assert os.environ["HF_HUB_OFFLINE"] == os.environ["TRANSFORMERS_OFFLINE"] == "1"
     assert "PYTHONPATH" not in os.environ and "HF_TOKEN" not in os.environ
-    assert sys.argv == ["rollout.py"] and sys.dont_write_bytecode
+    remote = sys.argv == ["rollout.py", "--ssh"]
+    assert (remote or sys.argv == ["rollout.py"]) and sys.dont_write_bytecode
     req = json.loads(sys.stdin.readline())
-    assert req.keys() == {"text", "seed", "task"}
+    assert req.keys() == {"text", "seed", "task"} | ({"model"} if remote else set())
     mode = req["text"]
     Path("pid").write_text(str(os.getpid()))
     print("ignored /private/worker/path")
     print("Traceback: ignored /private/worker/path", file=sys.stderr)
+    if mode in ("busy", "offline"):
+        raise SystemExit(75 if mode == "busy" else 255)
     if mode == "silent":
         sleep(20)
     if mode == "crash":
@@ -41,7 +45,7 @@ def worker() -> None:
             t=tick / 20,
             dt=0.05,
             decision="SmolVLA",
-            backend="LIBERO + MuJoCo",
+            backend="LIBERO + CPU",
             limit=limit,
             done=done,
             ms=1.2,
@@ -58,6 +62,26 @@ def worker() -> None:
                 debug="/private",
             ),
         )
+        if remote:
+            model = req["model"]
+            frame.update(model=model, backend="LIBERO + CUDA")
+            absolute = model == "xvla"
+            frame["libero"]["control_mode"] = "absolute" if absolute else "relative"
+            if absolute and tick:
+                frame["libero"]["action"] = [0.05, -0.1, 0.9, -2.3, 2.1, 0.1, -1]
+            if mode == "missing":
+                del frame["model"]
+            if mode == "wrong-mode":
+                frame["libero"]["control_mode"] = "relative"
+            if mode == "wrong-model":
+                frame["model"] = "smolvla"
+            if mode == "wrong-backend":
+                frame["backend"] = "LIBERO + MPS"
+            if mode in ("xyz", "angle", "gripper"):
+                i, value = {"xyz": (1, -2.1), "angle": (5, 3.16), "gripper": (6, -1.01)}[mode]
+                frame["libero"]["action"][i] = value
+        elif mode == "wrong-backend":
+            frame["backend"] = "LIBERO + CUDA"
         if mode == "gap":
             frame["tick"] = 2
         if mode == "nan":
@@ -101,13 +125,131 @@ def reaped(root: Path) -> None:
     raise AssertionError("Worker not reaped")
 
 
+def fake_ssh(
+    command: list[str],
+    *,
+    cwd: Path,
+    stdin: int,
+    stdout: int,
+    stderr: int,
+    env: dict[str, str],
+    bufsize: int,
+) -> Popen[bytes]:
+    """Require a fixed argv. The instruction and model may travel only over the pipe."""
+    assert command[:-2] == [
+        "ssh",
+        "-T",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=8",
+        "-o",
+        "ServerAliveInterval=10",
+        "-o",
+        "ServerAliveCountMax=2",
+    ]
+    assert command[-2] == "fake-worker"
+    assert command[-1] == (
+        "cd ~/.robotics-lab/vla/worker && exec flock -n -E 75 -F ../benchmark.lock "
+        "env ROBOLAB_VLA_CUDA=1 MUJOCO_GL=egl "
+        "PYOPENGL_PLATFORM=egl HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false "
+        "OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 .venv/bin/python -u -B supervise.py"
+    )
+    return Popen(
+        [sys.executable, "-B", "rollout.py", "--ssh"],
+        cwd=cwd,
+        stdin=stdin,
+        stdout=stdout,
+        stderr=stderr,
+        env=env,
+        bufsize=bufsize,
+    )
+
+
+def remote_jobs(root: Path) -> None:
+    for models, alias in (("bogus", "fake-worker"), ("xvla", ""), ("xvla", "-V"), ("xvla", "a b")):
+        with patch.dict(os.environ, ROBOLAB_VLA_TESTBENCH=models, ROBOLAB_VLA_SSH_HOST=alias):
+            try:
+                Jobs(root)
+            except ValueError:
+                continue
+            raise AssertionError("Invalid model catalog or SSH destination accepted")
+    with (
+        patch.dict(
+            os.environ,
+            ROBOLAB_VLA_TESTBENCH="smolvla, xvla,pi05",
+            ROBOLAB_VLA_SSH_HOST="fake-worker",
+        ),
+        patch("vla_jobs.Popen", side_effect=fake_ssh),
+        closing(Jobs(root)) as jobs,
+    ):
+        catalog = jobs.command({"op": "status"})["models"]
+        assert {m["id"]: m["hosts"] for m in catalog} == {
+            "smolvla": ["local", "testbench"],
+            "pi05": ["testbench"],
+            "xvla": ["testbench"],
+            "openvla": [],
+        }
+        catalog[-1]["hosts"].append("testbench")
+        req = dict(START, model="xvla", host="testbench")
+        for override in (
+            {"host": "local"},
+            {"host": "fake-worker"},
+            {"model": "openvla"},
+            {"model": None},
+            {"host": []},
+            {"model": "X-VLA"},
+            {"command": "override"},
+        ):
+            reject(jobs, dict(req, **override))
+        for model in ("smolvla", "pi05", "xvla"):
+            start = jobs.command(dict(req, model=model, text="pick 'a' && $(something)"))
+            assert start["host"] == "testbench" and start["model"] == model
+            end = wait(jobs, "success", 4)
+            exported = jobs.command(dict(op="export", id=end["id"]))
+            assert start["models"] == end["models"] == exported["models"]
+            assert exported["model"] == model and exported["host"] == "testbench"
+            frame = exported["frames"][-1]
+            assert frame["model"] == model and frame["backend"] == "LIBERO + CUDA"
+            if model == "xvla":
+                assert frame["libero"]["control_mode"] == "absolute"
+                assert end["actions"][-1][3] == -2.3
+            reaped(root)
+        for mode in (
+            "missing",
+            "wrong-model",
+            "wrong-mode",
+            "wrong-backend",
+            "xyz",
+            "angle",
+            "gripper",
+        ):
+            jobs.command(dict(req, text=mode))
+            assert wait(jobs, "failed")["count"] == 0
+            reaped(root)
+        for mode, message in (("busy", "busy"), ("offline", "unavailable")):
+            jobs.command(dict(req, text=mode))
+            assert message in wait(jobs, "failed")["reason"]
+            reaped(root)
+        jobs.command(dict(req, model="pi05", text="overshoot"))
+        assert wait(jobs, "failed")["count"] == 0
+        job = jobs.command(req)
+        jobs.command(dict(op="pause", id=job["id"]))
+        wait(jobs, "paused", 1)
+        result = jobs.command(dict(op="cancel", id=job["id"]))
+        assert result["status"] == "cancelled" and result["host"] == "testbench"
+        reaped(root)
+
+
 def exercise(root: Path) -> None:
     binary = root / ".venv" / "bin" / "python"
     binary.parent.mkdir(parents=True)
     binary.symlink_to(sys.executable)
     (root / "rollout.py").symlink_to(Path(__file__).resolve())
-    with closing(Jobs(root)) as jobs:
-        assert jobs.command({"op": "status"})["status"] == "idle"
+    with patch.dict(os.environ, ROBOLAB_VLA_TESTBENCH=""), closing(Jobs(root)) as jobs:
+        idle = jobs.command({"op": "status"})
+        assert idle["status"] == "idle" and idle["host"] == "local" and idle["model"] == "smolvla"
+        assert [m["hosts"] for m in idle["models"]] == [["local"], [], [], []]
         for req in (
             {},
             dict(op="status", tick=0),
@@ -119,10 +261,13 @@ def exercise(root: Path) -> None:
             dict(START, seed=1000000),
             dict(START, seed=-1),
             dict(START, command="override"),
+            dict(START, model="xvla"),
+            dict(START, host="testbench"),
             dict(op="cancel", id=""),
         ):
             reject(jobs, req)
         job = jobs.command(START)
+        assert job["model"] == "smolvla" and job["host"] == "local"
         assert job["status"] == "starting" and not job["frame"]
         uid = job["id"]
         jobs.command(dict(op="pause", id=uid))
@@ -149,7 +294,16 @@ def exercise(root: Path) -> None:
         jobs.command(dict(START, text="timeout"))
         end = wait(jobs, "timeout", 301)
         assert end["frame"]["tick"] == 300
-        for mode in ("crash", "gap", "large", "nan", "invalid", "overshoot", "unbounded"):
+        for mode in (
+            "crash",
+            "gap",
+            "large",
+            "nan",
+            "invalid",
+            "overshoot",
+            "unbounded",
+            "wrong-backend",
+        ):
             jobs.command(dict(START, text=mode))
             assert wait(jobs, "failed")["count"] == 0
             reaped(root)
@@ -171,11 +325,15 @@ def exercise(root: Path) -> None:
             jobs.command(dict(op="pause", id=uid))
             assert wait(jobs, "timeout")["reason"]
             reaped(root)
-        jobs.command(START)
+        jobs.command(dict(START, model="smolvla", host="local"))
         wait(jobs, "success", 4)
-    with closing(Jobs(root / "missing")) as unavailable:
+    with (
+        patch.dict(os.environ, ROBOLAB_VLA_TESTBENCH=""),
+        closing(Jobs(root / "missing")) as unavailable,
+    ):
         unavailable.command(START)
         assert wait(unavailable, "failed")["reason"]
+    remote_jobs(root)
 
 
 if __name__ == "__main__":
@@ -185,5 +343,5 @@ if __name__ == "__main__":
         with TemporaryDirectory() as tmp:
             exercise(Path(tmp))
         print(
-            "Offline child protocol, validation, replay, pause, cancellation, timeout and cleanup passed"
+            "Offline local and fake SSH workers, model validation, replay, pause, cancellation, timeout and cleanup passed"
         )

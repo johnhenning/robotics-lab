@@ -3,6 +3,7 @@
 import atexit
 import json
 import os
+import re
 from base64 import b64decode
 from collections.abc import Iterator
 from copy import deepcopy
@@ -21,6 +22,13 @@ SECONDS = 8 * 60
 LIMIT = 300
 MAX_IMAGE = 360_000  # Base64 of a 256 x 256 RGBA PNG, including encoder overhead.
 MAX_LINE = MAX_IMAGE * 2 + 8192
+MODELS = {"smolvla": "SmolVLA", "pi05": "π₀.₅", "xvla": "X-VLA", "openvla": "OpenVLA 7B"}
+REMOTE = (
+    "cd ~/.robotics-lab/vla/worker && exec flock -n -E 75 -F ../benchmark.lock "
+    "env ROBOLAB_VLA_CUDA=1 MUJOCO_GL=egl "
+    "PYOPENGL_PLATFORM=egl HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false "
+    "OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 .venv/bin/python -u -B supervise.py"
+)
 
 
 def _integer(value: object, high: int) -> bool:
@@ -54,7 +62,7 @@ def _png(text: str) -> None:
         raise ValueError
 
 
-def _frame(line: bytes, index: int) -> Record:
+def _frame(line: bytes, index: int, model: str, remote: bool) -> Record:
     item = json.loads(line)
     if (
         not _integer(item["tick"], LIMIT)
@@ -66,9 +74,16 @@ def _frame(line: bytes, index: int) -> Record:
         raise ValueError
     if any(not _number(item[k]) or item[k] < 0 for k in ("t", "dt", "ms")) or not item["dt"]:
         raise ValueError
-    if not _string(item["decision"]) or not _string(item["backend"]):
+    backends = ("LIBERO + CUDA",) if remote else ("LIBERO + MPS", "LIBERO + CPU")
+    if not _string(item["decision"]) or item["backend"] not in backends:
         raise ValueError
     obs = item["libero"]
+    # The original local SmolVLA worker predates explicit policy and controller fields.
+    mode = "absolute" if model == "xvla" else "relative"
+    if item.get("model", None if remote else "smolvla") != model:
+        raise ValueError
+    if obs.get("control_mode", None if remote else "relative") != mode:
+        raise ValueError
     if not (_integer(obs["task"], 9) or _string(obs["task"])) or type(obs["success"]) is not bool:
         raise ValueError
     if obs["success"] != (item["done"] == "goal"):
@@ -83,13 +98,16 @@ def _frame(line: bytes, index: int) -> Record:
             or not all(_number(v) for v in vector)
         ):
             raise ValueError
-    if any(abs(v) > 1 for v in obs["action"]):
+    bounds = (2, 2, 2, 3.15, 3.15, 3.15, 1) if mode == "absolute" else (1,) * 7
+    if any(abs(v) > bound for v, bound in zip(obs["action"], bounds, strict=True)):
         raise ValueError
     # Pass only the public telemetry contract, never logging or exception fields.
     frame = {k: item[k] for k in ("tick", "limit", "done", "dt", "t", "ms", "backend", "decision")}
+    frame["model"] = model
     frame["libero"] = {
         k: obs[k] for k in ("task", "overhead", "wrist", "state", "action", "success")
     }
+    frame["libero"]["control_mode"] = mode
     for incoming, outgoing in ((item, frame), (obs, frame["libero"])):
         if "revision" in incoming:
             if not _string(incoming["revision"], 64) or any(
@@ -129,10 +147,28 @@ class Jobs:
 
     def __init__(self, worker: Path) -> None:
         self.worker = worker.resolve()
+        self.alias = os.environ.get("ROBOLAB_VLA_SSH_HOST", "")
+        self.enabled = {
+            name.strip()
+            for name in os.environ.get("ROBOLAB_VLA_TESTBENCH", "").split(",")
+            if name.strip()
+        }
+        if not self.enabled <= MODELS.keys():
+            raise ValueError("Unknown model in ROBOLAB_VLA_TESTBENCH")
+        if self.enabled and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", self.alias):
+            raise ValueError("Configure a valid SSH alias in ROBOLAB_VLA_SSH_HOST")
+        self.models = []
+        for name, label in MODELS.items():
+            hosts = ["local"] if name == "smolvla" else []
+            if name in self.enabled:
+                hosts.append("testbench")
+            self.models.append(dict(id=name, label=label, hosts=hosts))
         self.lock = Condition()
         self.thread: Thread | None = None
         self.frames: list[Record] = []
-        self.job = dict(id="", status="idle", text="", task=0, seed=0, reason="")
+        self.job = dict(
+            id="", status="idle", text="", task=0, seed=0, reason="", model="smolvla", host="local"
+        )
         self.deadline = 0.0
         atexit.register(self.close)
 
@@ -145,14 +181,22 @@ class Jobs:
                 if self.thread is not None:
                     raise ValueError("A LIBERO simulation is already active")
                 if (
-                    req.keys() != {"op", "text", "seed", "task"}
+                    req.keys() - {"model", "host"} != {"op", "text", "seed", "task"}
                     or not _string(req["text"])
                     or not _integer(req["seed"], 999999)
                     or not _integer(req["task"], 9)
                 ):
                     raise ValueError("Supply a short instruction, seed and task 0–9")
+                model = req.get("model", "smolvla")
+                host = req.get("host", "local")
+                if not any(m["id"] == model and host in m["hosts"] for m in self.models):
+                    raise ValueError("Choose an available model and host")
                 params = {k: req[k] for k in ("text", "seed", "task")}
-                self.job = dict(**params, id=uuid4().hex, status="starting", reason="")
+                if host == "testbench":
+                    params["model"] = model
+                self.job = dict(
+                    params, model=model, host=host, id=uuid4().hex, status="starting", reason=""
+                )
                 self.frames.clear()
                 self.deadline = monotonic() + SECONDS
                 self.thread = Thread(target=self._run, args=(params,), daemon=True, name="libero")
@@ -165,7 +209,7 @@ class Jobs:
                     or not self.frames
                 ):
                     raise ValueError("Choose a completed run")
-                return dict(self.job, frames=deepcopy(self.frames))
+                return dict(self.job, models=deepcopy(self.models), frames=deepcopy(self.frames))
             elif op == "status":
                 if (
                     not req.keys() <= {"op", "tick", "id"}
@@ -181,6 +225,7 @@ class Jobs:
                     self._cancel()
                     result = dict(
                         self.job,
+                        models=deepcopy(self.models),
                         count=len(self.frames),
                         frame=deepcopy(self.frames[-1]) if self.frames else None,
                     )
@@ -199,6 +244,7 @@ class Jobs:
             frame = self.frames[req.get("tick", -1)] if self.frames else None
             return dict(
                 self.job,
+                models=deepcopy(self.models),
                 count=len(self.frames),
                 frame=deepcopy(frame),
                 actions=[f["libero"]["action"].copy() for f in self.frames],
@@ -272,8 +318,25 @@ class Jobs:
                 TOKENIZERS_PARALLELISM="false",
                 PYTHONUNBUFFERED="1",
             )
+            remote = "model" in params
+            command = [str(self.worker / ".venv/bin/python"), "-B", "rollout.py"]
+            if remote:
+                command = [
+                    "ssh",
+                    "-T",
+                    "-o",
+                    "BatchMode=yes",
+                    "-o",
+                    "ConnectTimeout=8",
+                    "-o",
+                    "ServerAliveInterval=10",
+                    "-o",
+                    "ServerAliveCountMax=2",
+                    self.alias,
+                    REMOTE,
+                ]
             proc = Popen(
-                [str(self.worker / ".venv/bin/python"), "-B", "rollout.py"],
+                command,
                 cwd=self.worker,
                 stdin=PIPE,
                 stdout=PIPE,
@@ -284,7 +347,7 @@ class Jobs:
             assert proc.stdin
             proc.stdin.write(json.dumps(params, ensure_ascii=False).encode() + b"\n")
             for line in self._lines(proc):
-                frame = _frame(line, len(self.frames))
+                frame = _frame(line, len(self.frames), params.get("model", "smolvla"), remote)
                 with self.lock:
                     self._remaining()
                     self.frames.append(frame)
@@ -299,6 +362,16 @@ class Jobs:
                     self._remaining()
                     self.job["status"] = "running"
                     proc.stdin.write(b"next\n")
+            else:
+                # SSH propagates the lock conflict exit code and connection failures.
+                if remote:
+                    code = proc.wait(timeout=min(1, self._remaining()))
+                    if code == 75:
+                        reason = "The testbench is busy. Retry when the current GPU job finishes."
+                    elif code == 255:
+                        reason = "The testbench connection is unavailable"
+        except TimeoutExpired:
+            reason = "The simulation worker closed its output unexpectedly"
         except InterruptedError:
             pass
         except TimeoutError:
