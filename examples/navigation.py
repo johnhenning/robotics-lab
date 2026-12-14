@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from collections import defaultdict, deque
+from collections import Counter, defaultdict
 from dataclasses import asdict
 from math import dist, hypot, sqrt
 from pathlib import Path
@@ -18,12 +18,14 @@ from perception_lab import OccupancyGrid, ScanTracker, Segmenter
 from prediction_lab import closest_approach, predict
 from prediction_lab.risk import trajectory_risk
 from reasoning_lab import NavigationTask, decide
+from reasoning_lab.agent import DecisionAgent
 from robotics_belief import Gaussian, nees
 from robotics_core import Stamp
 from robotics_core.transport import Channel
 from robotics_sim.crossing import GOAL, HZ, LENGTH, PRIOR, START, WALL, Crossing, Observation
 
 from robotics_lab.navigation import Object, Planner, Route, limit
+from robotics_lab.supervision import CommandGate, validate_workflow
 
 TIMEOUT_TICKS = HZ * 18
 MODES = {
@@ -53,6 +55,8 @@ class Navigator:
         self.speed_cap = 1.05
         self.grid = OccupancyGrid()
         self.task = NavigationTask(["goal"], max_recovery_ticks=TIMEOUT_TICKS + 1)
+        self.reasoning = "baseline"
+        self.workflow: DecisionAgent | None = None
         self.controller = "baseline"
         self.guidance = "local"
         self.threat_id: int | None = None
@@ -69,7 +73,7 @@ class Navigator:
             return mpc(value, [target] * 12, 1 / HZ, 2.0)
         return proportional(error, 1.2 if self.controller == "gentle" else 2.8, 2.0)
 
-    def observe(self, obs: Observation) -> dict[str, Any]:
+    def observe(self, obs: Observation, previous_limit: str | None = None) -> dict[str, Any]:
         stages = {}
         last = time.perf_counter_ns()
 
@@ -192,13 +196,28 @@ class Navigator:
         target = route.waypoint
         reason = decide(localized=deviation < 0.2, blocked=route.decision == "detour")
         mark("Planning")
+        event = None
+        if self.workflow is not None:
+            event = self.workflow.step(
+                tick=obs.tick,
+                goal=self.goal,
+                position=(x, y),
+                localized=deviation < 0.2,
+                route=route.decision,
+                hazard=route.hazard,
+                scan_count=len(scan),
+                previous_limit=previous_limit,
+            )
+            mark("Reasoning")
         vx, vy = limit(
             self.velocity(0, x, target[0]),
             self.velocity(1, y, target[1]),
             self.speed_cap,
         )
         decision = route.decision
-        if decision in ("arrived", "yield") or reason == "relocalize":
+        if event and event["action"] == "hold" and decision != "yield":
+            decision = "hold"
+        if decision in ("arrived", "yield", "hold") or reason == "relocalize":
             for pid in self.pid:
                 pid.reset()
             vx = vy = 0.0
@@ -225,11 +244,13 @@ class Navigator:
         task = self.task.tick(
             ns,
             localized=deviation < 0.2,
-            blocked=None if decision in ("yield", "brake") else decision == "detour",
+            blocked=None if decision in ("yield", "brake", "hold") else decision == "detour",
             reached="goal" if decision == "arrived" else None,
         )
         mark("Shadow")
         return dict(
+            reasoning=self.reasoning,
+            agent=event,
             guidance=self.guidance,
             controller=self.controller,
             occupied=cells,
@@ -240,6 +261,7 @@ class Navigator:
             reason={
                 "clear_lane": "Projected conflict while stationary",
                 "yield": "Predicted conflict",
+                "hold": event["reason"] if event else "Hold",
                 "brake": "Near return",
                 "arrived": "Goal tolerance",
                 "detour": "Map obstruction",
@@ -255,7 +277,7 @@ class Navigator:
             ego=[x, y],
             sigma=deviation,
             goal=list(self.goal),
-            action=[vx, vy],
+            action=[float(vx), float(vy)],
             decision=decision,
             waypoint=list(target),
             map_change=self.planner.box,
@@ -276,7 +298,26 @@ class Episode:
         obstacle: str = "scenario",
         pass_memory: bool = False,
         calibrated_segmenter: bool = False,
+        safety: str = "supervised",
+        reasoning: str = "baseline",
     ) -> None:
+        validate_workflow(safety, reasoning)
+        supervisor = None
+        if safety == "supervised":
+            try:
+                from robotics_safety.planar import supervise
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Supervised simulation requires the robotics-safety sibling with planar support"
+                ) from exc
+            supervisor = supervise
+        workflow = None
+        if reasoning == "apple":
+            from reasoning_lab.apple import ApplePolicy
+
+            workflow = DecisionAgent(policy=ApplePolicy(), policy_name="apple")
+        elif reasoning == "agent":
+            workflow = DecisionAgent()
         validate_stress(noise, dropout, delay)
         if type(calibrated_segmenter) is not bool:
             raise ValueError("calibrated_segmenter must be a boolean")
@@ -284,7 +325,11 @@ class Episode:
         self.env = Crossing(
             changed=changed, crossing=actor, seed=seed, range_noise=noise, dropout=dropout
         )
-        self.delay = deque([(0.0, 0.0)] * delay)
+        self.gate = CommandGate(delay, supervisor)
+        self.scan: list[tuple[float, float]] = []
+        self.manual: tuple[float, float] | None = None
+        self.intervention: str | None = None
+        self.edited = False
         if obstacle != "scenario":
             self.edit(obstacle, seed)
         segmenter = Segmenter()
@@ -304,6 +349,8 @@ class Episode:
                 max_payload_bytes=8192,
             ),
         )
+        self.agent.workflow = workflow
+        self.agent.reasoning = reasoning
         self.frame: dict[str, Any] = {}
         self.mode = mode
         self.seed = seed
@@ -335,24 +382,37 @@ class Episode:
             self.edit(command, self.seed)
         else:
             raise ValueError("Unknown intervention")
+        self.edited |= command not in vectors
         self.intervention = command
 
     def step(self) -> dict[str, Any]:
         start = time.perf_counter_ns()
+        previous = self.frame.get("decision")
+        audit = self.gate.apply(
+            self.frame.get("stamp_ns", 0),
+            tuple(self.frame.get("action", (0.0, 0.0))),
+            self.scan,
+            manual=self.manual,
+            edited=self.edited,
+            initial=not self.frame,
+            veto=previous in ("brake", "hold", "yield", "relocalize", "arrived"),
+        )
+        self.manual = None
+        self.edited = False
+        filtered = time.perf_counter_ns()
         if self.frame:
-            self.delay.append(tuple(self.frame["action"]))
-            applied = self.delay.popleft()
-            if hasattr(self, "manual"):
-                applied = self.manual
-                del self.manual
-            self.env.advance(*applied)
-        else:
-            applied = (0.0, 0.0)
+            self.env.advance(*audit["velocity"])
         obs = self.env.sense()
         sensed = time.perf_counter_ns()
-        frame = self.agent.observe(obs)
-        frame["stages"]["Physics + scan"] = (sensed - start) / 1e6
-        frame["applied"] = applied
+        self.scan = obs.local_xy.tolist()
+        feedback = audit["reason"]
+        if feedback in ("accepted", "stationary", "legacy"):
+            feedback = "brake" if previous == "brake" else None
+        frame = self.agent.observe(obs, feedback)
+        frame["stages"]["Safety"] = (filtered - start) / 1e6
+        frame["stages"]["Physics + scan"] = (sensed - filtered) / 1e6
+        frame["safety"] = audit
+        frame["applied"] = audit["velocity"]
         frame["intervention"] = getattr(self, "intervention", None)
         self.intervention = None
         truth = self.env.reference()
@@ -388,6 +448,8 @@ def trial(
     seed: int,
     paced: bool,
     *,
+    safety: str = "supervised",
+    reasoning: str = "baseline",
     guidance: str = "local",
     controller: str = "baseline",
     obstacle: str = "scenario",
@@ -398,6 +460,7 @@ def trial(
     dropout: float = 0.0,
     delay: int = 0,
 ) -> dict[str, Any]:
+    validate_workflow(safety, reasoning, paced)
     if guidance not in ("local", "interactive") or controller not in (
         "baseline",
         "gentle",
@@ -411,6 +474,8 @@ def trial(
     episode = Episode(
         mode,
         seed,
+        safety=safety,
+        reasoning=reasoning,
         obstacle=obstacle,
         pass_memory=pass_memory,
         calibrated_segmenter=calibrated_segmenter,
@@ -441,6 +506,12 @@ def trial(
                 update(len(frames))
         summary = dict(
             outcome=frames[-1]["done"],
+            safety_reasons=dict(Counter(f["safety"]["reason"] for f in frames)),
+            constrained_ticks=sum(
+                f["safety"]["target_mps"] < f["safety"]["requested_mps"] for f in frames
+            ),
+            agent_actions=dict(Counter(f["agent"]["action"] for f in frames if f["agent"])),
+            agent_reasons=dict(Counter(f["agent"]["reason"] for f in frames if f["agent"])),
             samples=len(frames),
             position_rmse=float(np.sqrt(np.mean([f["error"] ** 2 for f in frames]))),
             goal_error=dist(frames[-1]["cart"], GOAL),
@@ -457,6 +528,8 @@ def trial(
                 ready_p99_ms=float(np.percentile(ready, 99)),
             )
         config = dict(
+            safety=safety,
+            reasoning=reasoning,
             guidance=guidance,
             controller=controller,
             obstacle=obstacle,
@@ -487,6 +560,8 @@ if __name__ == "__main__":
     parser.add_argument("--paced", action="store_true")
     parser.add_argument("--seeds", nargs="+", type=int, default=[41])
     parser.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
+    parser.add_argument("--safety", choices=("legacy", "supervised"), default="supervised")
+    parser.add_argument("--reasoning", choices=("baseline", "agent", "apple"), default="baseline")
     parser.add_argument("--guidance", choices=("local", "interactive"), default="local")
     parser.add_argument(
         "--controller", choices=("baseline", "gentle", "pid", "lqr", "mpc"), default="baseline"
@@ -511,6 +586,7 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     try:
+        validate_workflow(args.safety, args.reasoning, args.paced)
         validate_stress(args.noise, args.dropout, args.delay)
     except ValueError as exc:
         parser.error(str(exc))
@@ -521,6 +597,8 @@ if __name__ == "__main__":
                 mode,
                 seed,
                 args.paced,
+                safety=args.safety,
+                reasoning=args.reasoning,
                 guidance=args.guidance,
                 controller=args.controller,
                 obstacle=args.obstacle,

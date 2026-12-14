@@ -32,6 +32,17 @@ do
 done
 ```
 
+The default warehouse and Studio require the private `robotics-safety`
+package beside these checkouts. With repository access, run the following once.
+
+```sh
+test -d robotics-safety || git clone https://github.com/johnhenning/robotics-safety.git
+```
+
+Without access, use `--safety legacy` on warehouse commands and
+`sh run-studio.sh --legacy-only` for the original workflow. The
+[supervised agent](planner.md#run-a-supervised-agent) requires the package.
+
 ## 3 · Close the loop
 
 Use fresh output paths. This script builds sibling dependencies in a uv overlay. It runs simulated time as fast as possible unless you add `--paced`.

@@ -36,9 +36,9 @@ Specify `--root robotics-bench/data/sha256` for the same cache across working di
 Choose fresh output directories. The runner changes directory to `robotics-lab`, so its report paths below are relative to that repository. Use the same seed, scenario, obstacle placement and controller while varying guidance.
 
 ```sh
-sh robotics-lab/run-navigation.sh reports/local --modes crossing \
+sh robotics-lab/run-navigation.sh reports/local --safety legacy --modes crossing \
   --seeds 503 --obstacle seeded
-sh robotics-lab/run-navigation.sh reports/interactive --modes crossing \
+sh robotics-lab/run-navigation.sh reports/interactive --safety legacy --modes crossing \
   --seeds 503 --obstacle seeded --guidance interactive
 uv run --project robotics-bench --locked python -m robotics_bench.tracking \
   robotics-bench/reports/paired \
@@ -86,7 +86,7 @@ The fixed 30 Hz SLAM comparison separately requires an online pose strictly befo
 Run a paced trial, then print its three smallest deadline margins. This requires a full headless navigation log. Studio recordings omit the native event stream.
 
 ```sh
-sh robotics-lab/run-navigation.sh reports/deadlines --paced \
+sh robotics-lab/run-navigation.sh reports/deadlines --safety legacy --paced \
   --modes crossing --seeds 503 --obstacle seeded --guidance interactive
 uv run --project robotics-bench --locked python -m robotics_bench.trace_tail \
   --top 3 robotics-lab/reports/deadlines/crossing-503.json

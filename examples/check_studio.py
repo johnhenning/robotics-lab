@@ -38,6 +38,40 @@ def main() -> None:
             assert result["frame"]["intervention"] == command
         assert session.frames[1]["box"] is None and session.frames[2]["applied"] == (0.6, 0)
         assert session.frames[4]["actor"] and not session.frames[5]["actor"]
+        # A negotiated local session must also gate manual input and stale commands.
+        session.episode.close()
+        session = Session(
+            Episode, library, {"Mac mini": local}, policies=available(), supervision=True
+        )
+        for delay, reason in ((3, "accepted"), (4, "invalid-age")):
+            run = Episode("original", 41, delay=delay)
+            try:
+                for _ in range(delay + 2):
+                    f = run.step()
+                assert f["safety"]["reason"] == reason
+                assert f["safety"]["age_ns"] == round(delay * 1e9 / 30)
+            finally:
+                run.close()
+        session.reset(
+            "changed",
+            41,
+            options={**DEFAULTS, "dropout": 1, "reasoning": "agent", "safety": "supervised"},
+        )
+        result = session.command(
+            dict(op="intervene", generation=session.generation, command="east")
+        )
+        frame = result["frame"]
+        assert frame["applied"] == (0, 0) and frame["safety"]["reason"] == "invalid-range"
+        assert frame["safety"]["request"] == (0.6, 0) and frame["safety"]["source"] == "manual"
+        assert frame["agent"]["action"] in ("hold", "relocalize")
+        session.reset(
+            "changed", 41, options={**DEFAULTS, "reasoning": "agent", "safety": "supervised"}
+        )
+        while not session.frames[-1]["done"]:
+            session.advance()
+        assert any(f["agent"]["action"] == "replan" for f in session.frames)
+        meta = session.command(dict(op="save", generation=session.generation))
+        assert library.read(meta["id"])["frames"] == json.loads(encode(session.frames))
         for body in ("ant", "humanoid", "swimmer"):
             session.reset(body, 41, options=DEFAULTS)
             session.advance()

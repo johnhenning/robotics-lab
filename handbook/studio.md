@@ -52,6 +52,24 @@ has an independent video clock. Some inspectors need the warehouse cart.
 | **Benchmarks** `/robolab/benchmarks` | Compare the current history with a saved recording through the same simulation time. |
 | **Compute** `/robolab/compute` | Verify the execution target and run ID. Server CPU and load describe the orchestrator. Remote utilization is unavailable. |
 
+## Inspect a supervised decision
+
+On **Mac mini**, choose **Warehouse crossing**. Set **Reasoning** to
+**Search agent** and choose **Apply**. The agent requires **Supervised**
+safety. Start the episode and pause near the moved pallet. On **Reasoning**,
+open the tool evidence to inspect estimated progress, scan health, the route
+and any wait or detour costs. In **Control**, check the requested and
+applied velocities and the limiter reason. Both pages follow the same
+simulation clock. Save a snapshot, then scrub the recorded frames to find
+the first hold or replan. The [CLI tutorial](planner.md#run-a-supervised-agent)
+includes an offline Apple model whose recordings can also be imported.
+
+To test a blocked request, set ray dropout to 100%, apply the settings
+and step once using **+X**. A manual request of 0.6 m/s should produce a
+zero target with `invalid-range`. The original **Legacy** setting keeps
+the earlier short-range check for comparison. Other workers, body tasks
+and old recordings may lack an audit.
+
 ## Change one variable
 
 Choose **Original layout** for the prior pallet position, **Moved pallet**
@@ -73,7 +91,7 @@ Its projection assumes constant velocity. Contact and timeout remain possible.
 To make a change mid-run, pause a local warehouse episode. Each button
 under **Pause to edit and advance one tick** changes the scene or command
 and advances one tick. **+X**, **−X**, **+Y**, **−Y** and **Hold** replace
-the applied command once. The controller resumes on the next tick.
+the request once. Supervision still checks manual motion and clears pending requests. Controller requests resume through the configured delay.
 Use **Add agent**, **Remove agent** or the pallet buttons for scene edits.
 Placement can fail when the new object would overlap the cart.
 

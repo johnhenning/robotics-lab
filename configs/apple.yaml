@@ -1,0 +1,8 @@
+scenario: changed
+seed: 41
+safety: supervised
+reasoning: apple
+guidance: interactive
+controller: mpc
+pass_memory: true
+calibrated_segmenter: true

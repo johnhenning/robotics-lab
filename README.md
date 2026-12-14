@@ -218,6 +218,18 @@ Contacts are latched and the goal tolerance is 13 cm in the estimated frame.
 Report true terminal error and clearance alongside completion. Keep the
 original scripted runs for comparison.
 
+### Supervised decisions
+
+The local warehouse uses the adjacent private `robotics-safety` project.
+Use `--safety legacy` for an original baseline or `sh run-studio.sh --legacy-only`
+when that package is unavailable. Start [the supervised agent](handbook/planner.md#run-a-supervised-agent)
+from this checkout. The second example requires a Mac with the on-device model enabled.
+
+```sh
+uv run robolab run --config configs/agent.yaml
+uv run robolab run --config configs/apple.yaml
+```
+
 ## Live simulation and recording replay
 
 With the same sibling projects as navigation plus robotics-viz, run
