@@ -63,6 +63,7 @@ The Testbench and articulated simulations have different capabilities.
 
 | Inspector | Methods that change the warehouse episode |
 | --- | --- |
+| Simulation | C++ (default) or Python implementations |
 | SLAM | Median or trimmed mean wall registration |
 | Belief | Gaussian or robust measurement updates |
 | Perception | Standard, noise-calibrated or fixed-gap segmentation |
@@ -76,6 +77,45 @@ covariance used for planning clearance. Try disabling all range returns
 from the initial frame and check the localization decision. The risk
 estimate and A* path are diagnostics. The reactive planner uses track
 forecasts directly. Moving actors may still make contact.
+
+### Compare C++ with Python
+
+Start with **Simulation** and select the implementation before applying
+the episode. Save a run, switch implementation and reuse the same seed.
+Inspect **Belief** at the same tick. Each new frame includes the accepted
+wall fixes, normalized innovation scores (NIS), planning margin and
+localization decision. A margin of 0.2 m or more requests relocalization
+and stops automatic motion. The simulator reference enters the NEES
+evaluation after the request is computed.
+
+The C++ path uses seven packages for pose and covariance, tracking and
+mapping, forecasting, route selection, lookahead costs, velocity control
+and supervision. Python assembles a new set of components per episode
+and handles behavior state, interactive escapes, diagnostics and model
+calls. Both paths keep MuJoCo, Rust transport and the paced dispatcher.
+The Python selection keeps the reference algorithms available. Missing
+native modules raise an error instead of silently changing the run.
+
+From the parent workspace with the integration environment installed, run
+
+```sh
+uv run robotics-lab/examples/benchmark_backends.py
+uv run robotics-lab/examples/check_uncertain_crossing.py --backend both
+```
+
+The first command checks agreement frame by frame and measures unpaced
+processing time. On the Mac mini, each backend completed eight runs and
+3,216 measured frames. Median handler time was 0.77 ms for C++ and 1.75 ms
+for Python. The p95 values were 0.94 and 1.95 ms. These times exclude
+dispatch and network latency. The second command changes sensor noise,
+dropout, delays and pallet positions in 11 cases. On each backend five
+reached the goal, five timed out with partial observations and the fully
+blind cart stayed parked. No contact occurred in this set.
+
+From the integration checkout, append `--backend python` to
+`uv run robolab simulate` or to the model mission command below.
+The selected backend travels in the run configuration and each new
+warehouse frame. Older recordings may lack that field.
 
 **Benchmark only** runs a separate seeded CPU experiment for the current
 page. Choose a package, check methods and select **Run comparison**. The
@@ -216,6 +256,37 @@ Both Tev1 variants reproduced the reference trajectories on the eight
 paired MuJoCo scenarios. All reached their goals under the four-call
 limit. Keep the local planner on the real-time path. These observations
 do not establish that a model can estimate costs or operate independently.
+
+### Challenge a decision model
+
+From the reasoning-lab checkout, with the local model running, try
+
+```sh
+uv run ./examples/challenge_models.py --base-url http://127.0.0.1:11434 \
+  --model tev1:4b-q4_K_M --seed 41 --order both --output reports/challenge-41.json
+```
+
+The model sees noisy blockage observations, a prior, a detour duration,
+a wait budget and a deadline. It must estimate the costs itself. Halfway
+through, the prior and measurement noise change. The score is the mean
+elapsed ticks plus any missed-deadline penalty over 64 cases. Lower is
+better. Eight forced replans are included in the score. Flips count only
+the 56 choices made with both options available.
+
+| Seed 41 | Hold listed first | Replan listed first | Flips |
+| --- | ---: | ---: | ---: |
+| Posterior with known observation law | 7.28 | 7.28 | — |
+| Classical lookahead | 9.08 | 9.08 | — |
+| Tev1 4B | 10.34 | 11.47 | 42 |
+| Tev1 0.8B | 10.81 | 11.14 | 9 |
+| Laya | 10.47 | 10.47 | 0 |
+| Kev | 10.34 | 10.34 | 0 |
+
+On seed 503 we tested the reversed order first and then repeated it as
+a control. Listing the other option first changed 40 of 56 decisions for
+Tev1 4B and 13 for Tev1 0.8B. Repeating the same order reproduced every
+choice and probability. Check both orders before drawing conclusions
+from a model's score on a single presentation.
 
 ### Inspect decisions
 

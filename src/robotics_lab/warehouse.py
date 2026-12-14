@@ -14,6 +14,7 @@ from .supervision import validate_workflow
 _ROOT = Path(__file__).resolve().parents[2]
 # Studio and both headless launchers share these names. First choice preserves the baseline.
 WAREHOUSE_METHODS = {
+    "backend": ["cpp", "python"],
     "estimation": ["median", "trimmed-mean"],
     "belief": ["gaussian", "robust"],
     "perception": ["standard", "calibrated", "fixed-gap"],

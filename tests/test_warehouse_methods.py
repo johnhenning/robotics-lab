@@ -11,6 +11,7 @@ from robotics_lab import cli, warehouse
 def test_original_switches() -> None:
     baseline = warehouse.resolve_methods({})
     assert baseline == dict(
+        backend="cpp",
         estimation="median",
         belief="gaussian",
         perception="standard",
