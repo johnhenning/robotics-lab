@@ -106,3 +106,50 @@ The local trial root is `slam-lab/reports/l4-injection1`. Check
 and this matrix produced 17 local finished MLflow runs including smoke
 trials. W&B exports are offline. Colab confirmed no active assignments
 after retrieval. Reuse ADC while available. Keep data and reports local.
+
+## Changed-map navigation and live simulation
+
+Implemented in [robotics-sim #2](https://github.com/johnhenning/robotics-sim/pull/2)
+and [robotics-lab #6](https://github.com/johnhenning/robotics-lab/pull/6).
+The interactive player is in [robotics-viz #3](https://github.com/johnhenning/robotics-viz/pull/3).
+Run the sibling checkout integration with `sh run-studio.sh`. This separate
+CPU experiment uses a fixed-heading MuJoCo cart with planar range sensing,
+a rectangular prior and noisy odometry. It does not measure camera SLAM.
+
+### Benchmarked
+
+Both hosts ran one offline smoke episode, then four paced scenarios
+(original, changed, traffic, crossing) at seed 41 and a second crossing
+at seed 7. MuJoCo 3.17.0 and NumPy 1.26.4. Simulation ran at 300 Hz with
+30 Hz sensor/control callbacks. The benchmark used the C++ scheduler.
+P99 below is the largest per-run release-to-finish p99 across five runs.
+The UI uses its own interactive Python clock and excludes browser rendering
+from the compute display.
+
+| Host CPU | Contact-free arrivals | Late active ticks | Worst p99 |
+| --- | ---: | ---: | ---: |
+| Testbench i7-6700K | 5/5 | 1/1854 | 8.817 ms |
+| Colab Xeon, two vCPUs | 5/5 | 1/1854 | 10.171 ms |
+
+Minimum clearance was 0.289 m and largest true terminal error was 0.126 m
+on each host. These are short, paired trials. Both hosts missed a deadline.
+Sustained deadline compliance, realistic scenes and independent reproduction
+remain open. The browser can replay all ten paced trials. Its live runner is
+on the Mac mini. Local raw traces, machine details, dependency versions and
+source pins are under `reports/sim-{bench,colab}-loop14a`. Colab was released.
+
+### Integration tested
+
+Checked real MuJoCo navigation with native Rust transport, recording import,
+streaming, pause, stepping, restart, changing scenarios and seeds, and replay
+isolation on the Mac. Desktop and phone-width Chromium checks used a private
+HTTPS path. Verified a step and reset over the live event stream from a second
+host. Physical phone testing and real hardware control were outside this run.
+
+### Next
+
+Retain the original logs. Record measured browser delay separately from compute,
+stress simultaneous clients under network interruption and run a longer
+changed-map task with occlusion, randomized geometry and more seeds. Compare
+to standard map localization in ROS 2 Nav2 and Gazebo before making claims
+about general navigation performance.
