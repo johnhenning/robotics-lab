@@ -536,6 +536,81 @@ recovery finished 58/64. On the seven seeds both finished, mirror increased
 mean absolute lateral displacement by 2.16 m. Both finished all 64 without
 a push and all 64 with a +15 N·s push on the standard surface.
 
+### Compare sprint, tracking and load estimation
+
+In **Control**, choose **Live**, **Mac mini** and **Policy backend → C++**.
+These experimental options require an updated local worker. Humanoid also
+needs the verified TQC actor. Select the first policy, choose **Load**,
+then **Start**. Save the run and repeat with the second policy. Keep the
+same seed and conditions within each pair.
+
+- **Ant-v5** · Set seed 13001 and **Effort** to **80%** for both
+  **Stride · experimental** and **Sprint · experimental**. Start with
+  **Friction** 1.0 and no payload. Repeat at 0.4 with a 10% payload.
+  Compare **Forward · m** and **Lateral · m** together. Sprint can give
+  up forward travel on slick ground.
+- **Humanoid-v5** · Set seed 14001, friction 1.0, no payload and
+  **Y impulse · step 40** to **−15 N·s**. Compare **TQC · Mirror recovery**
+  with **TQC · Recovery tracking**. Check **Applied Y** at frame 20.
+  Tracking starts steering back at step 221 using integrated and filtered
+  lateral velocity. An early fall can end the run before steering begins.
+- **Humanoid-v5 with ballast** · Set seed 15001, friction 1.0, **Payload**
+  to **15%** and **Y impulse · step 40** to **None**. Compare
+  **TQC · Payload compensation** with **TQC · Load estimate**. After the
+  first action, the estimator compares observed motion with predictions
+  from unloaded and 10% reference models using positions and velocities.
+  Compare **Estimated payload** with **Payload**. The native run estimated
+  14.3% on this seed. Use this experiment for centered torso loads around
+  12–15% of unloaded mass. Use **TQC · Run** for an unloaded baseline.
+
+#### Read the paired results
+
+These C++ simulations count every start. Finishing means reaching 450 Ant
+steps or 1,000 Humanoid steps. Drift is mean absolute final lateral
+displacement on the pairs **both** policies finished. The arrows follow
+the policy order above.
+
+| Trial | Finishes | Both finished | Drift |
+|---|---:|---:|---:|
+| Ant at 80% across six surface and load combinations | 352 → 377 of 384 | 346 | 5.34 → 1.14 m |
+| Humanoid with randomized ±15 N·s pushes | 154 → 154 of 192 | 153 | 2.16 → 0.25 m |
+| Humanoid with 12.5%, 13.75% or 15% ballast at friction 1.0 or 0.4 | 153 → 260 of 288 | 144 | 2.69 → 3.04 m |
+
+At friction 0.4 with 10% ballast, both Ant policies finished all 64 runs.
+Sprint reduced drift from 6.05 to 0.29 m, but mean forward travel fell
+from 36.50 to 28.01 m. For Humanoid, both policies finished 94 of 96
+positive pushes and 60 of 96 negative pushes. Tracking gained one finish
+and lost one on different seeds. Without a push, tracking increased drift
+on 32 of 95 shared finishes. With 15% ballast at friction 1.0, load
+estimation raised completion from 0 to 42 of 48. No pair finished together
+in that case, so drift cannot be compared directly.
+
+A separate Python experiment tested which part of the load controller
+helped. Across 16 new seeds each at 0%, 10%, 12.5% and 15% payload,
+the same controller finished 63 of 64 trials with estimated mass and
+63 with exact mass. Fixing its gains for a heavy load gave 53 finishes,
+including all 16 at 15%. The estimate helped most at lighter loads.
+These trials used exact simulated state and centered ballast.
+
+#### Reproduce the comparisons
+
+Run these commands in the `robotics-lab` checkout with fresh output paths.
+The push benchmark samples one step from 20 through 100 per seed and
+reuses it for both directions and policies. Studio always pushes at step
+40. The intermediate 13.75% load is also available only in the benchmark.
+
+```sh
+sh stack/launch.sh studio python examples/benchmark_conditions.py reports/ant18.json \
+  --tasks ant --start 13001 --count 64 --ant-effort 0.8 --ant-policies stride sprint \
+  --cases stock slick grip grip-loaded heavy combined
+sh stack/launch.sh studio python examples/benchmark_conditions.py reports/track18.json \
+  --tasks humanoid --start 14001 --count 96 --humanoid-policies tqc-mirror tqc-track \
+  --cases stock push-left push-right --push-window 20 100
+sh stack/launch.sh studio python examples/benchmark_conditions.py reports/load18.json \
+  --tasks humanoid --start 15001 --count 48 --humanoid-policies tqc-ballast tqc-load \
+  --cases ballast-125 ballast-1375 ballast-150 slick-125 slick-1375 slick-150
+```
+
 ### Reproduce a body experiment
 
 Use the parent workspace with the integration environment installed.

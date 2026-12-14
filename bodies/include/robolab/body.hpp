@@ -1,6 +1,7 @@
 #pragma once
 
 #include <control_lab/actor.hpp>
+#include <robolab/payload.hpp>
 #include <robotics_sim/body_metrics.hpp>
 
 #include <algorithm>
@@ -27,7 +28,14 @@ struct Gait {
     double frequency{};
     std::vector<double> bias, amplitude, phase;
 
+    // The original stride gains remain valid for older callers without a feedback block.
+    double steering = 1.2046776118351596, yaw_rate = 0.03 * 0.36844908865500414;
+    double velocity = 0.25, displacement = 0.2;
+
     void validate(std::size_t nu) const {
+        for (const auto gain : {steering, yaw_rate, velocity, displacement})
+            if (!(gain >= 0 && gain <= 2))
+                throw std::invalid_argument("Invalid Ant feedback gain");
         if (!(frequency > 0 && frequency < 10) || bias.size() != nu || amplitude.size() != nu ||
             phase.size() != nu)
             throw std::invalid_argument("Invalid gait dimensions or frequency");
@@ -42,6 +50,7 @@ struct Snapshot {
     int tick, steps, contacts;
     double t, dt, reward = 0, total, forward, lateral, inference_ms = 0;
     double control_rms = 0, applied_y = 0;
+    std::optional<double> estimated_payload, load_gain;
     Point torso;
     std::vector<std::array<Point, 2>> segments;
     std::vector<double> radii;
@@ -61,12 +70,14 @@ class Body {
     int steps_ = 0, tick_ = 0, stride_, limit_;
     bool done_ = false;
     std::optional<control_lab::Actor> actor_;
+    std::optional<PayloadEstimator> estimator_;
     std::vector<double> observation_;
     Gait gait_;
     double filtered_vy_ = 0, estimated_y_ = 0;
     bool mirrored_ = false;
     double mirror_yaw_ = 0;
     double impulse_y_ = 0, squared_ = 0;
+    int impulse_step_ = 40;
     int torso_ = -1;
 
     static mjModel *load(std::span<const unsigned char> bytes) {
@@ -202,14 +213,34 @@ class Body {
         if (actor_) {
             const auto begin = Clock::now();
             // Each observation is consumed once and replaced after mj_step.
-            const bool mirror = policy_ == "tqc-mirror";
+            const bool track = policy_ == "tqc-track";
+            const bool mirror = policy_ == "tqc-mirror" || track;
             const bool soft = policy_ == "tqc-soft" || mirror;
             const bool ballast = policy_ == "tqc-ballast";
-            const float gain = ballast ? compensate_ballast(observation_) : 1.f;
+            float gain = ballast ? compensate_ballast(observation_) : 1.f;
+            if (estimator_) {
+                observation_ =
+                    estimator_->reconstruct(std::span<const double>(observation_).first(45),
+                                            std::span<const double>(d->ctrl, 17));
+                gain = estimator_->gain();
+            }
+            // Integrate in the original observation basis, before any reflection.
+            // The reset observation precedes motion and contributes no displacement.
+            if (track && steps_ > 0) {
+                const double vy = observation_[23];
+                estimated_y_ += metrics_.dt() * vy;
+                filtered_vy_ += 0.03 * (vy - filtered_vy_);
+            }
             if (mirror)
                 update_mirror(observation_);
-            if (policy_ == "tqc-ramp" || soft || ballast)
-                rotate_observation(observation_, steps_ + 1, soft, mirror_yaw_);
+            double offset = mirror_yaw_;
+            if (track && steps_ >= 220) {
+                const double blend = std::min(1., (steps_ + 1 - 220) / 120.);
+                const double correction = 0.18 * estimated_y_ + 0.12 * filtered_vy_;
+                offset += (mirrored_ ? -blend : blend) * std::clamp(correction, -0.10, 0.10);
+            }
+            if (policy_ == "tqc-ramp" || soft || ballast || estimator_)
+                rotate_observation(observation_, steps_ + 1, soft, offset);
             auto action = actor_->action(observation_);
             if (mirrored_) {
                 mirror_joints(action, true);
@@ -226,7 +257,7 @@ class Body {
                 std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
             return;
         }
-        const bool stride = policy_ == "stride";
+        const bool stride = policy_ == "stride" || policy_ == "sprint";
         double correction = 0;
         if (policy_ == "heading" || stride) {
             // Ant-v5 excludes world X and Y. Read only orientation and body z rate.
@@ -237,9 +268,10 @@ class Body {
                 // Integrate observed Y velocity. The controller never sees evaluator coordinates.
                 filtered_vy_ += 0.2 * (o[14] - filtered_vy_);
                 estimated_y_ += metrics_.dt() * o[14];
-                const double error = 0.8 * yaw + 0.03 * 0.36844908865500414 * o[18] +
-                                     0.25 * filtered_vy_ + 0.2 * estimated_y_;
-                correction = effort_ * 1.2046776118351596 * std::clamp(error, -0.1, 0.1);
+                const double error = 0.8 * yaw + gait_.yaw_rate * o[18] +
+                                     gait_.velocity * filtered_vy_ +
+                                     gait_.displacement * estimated_y_;
+                correction = effort_ * gait_.steering * std::clamp(error, -0.1, 0.1);
             } else {
                 correction = effort_ * std::clamp(0.8 * yaw + 0.03 * o[18], -0.1, 0.1);
             }
@@ -283,7 +315,9 @@ class Body {
   public:
     Body(const std::string &task, std::span<const unsigned char> bytes,
          std::span<const double> state, std::span<const double> observation,
-         const std::string &policy, double effort, Tensors tensors, Gait gait, double impulse_y = 0)
+         const std::string &policy, double effort, Tensors tensors, Gait gait, double impulse_y = 0,
+         int impulse_step = 40, std::span<const unsigned char> stock = {},
+         std::span<const unsigned char> loaded = {})
         : model_(load(bytes), mj_deleteModel), metrics_(task, model_.get()),
           data_(mj_makeData(model_.get()), mj_deleteData), policy_(policy), effort_(effort),
           observation_(observation.begin(), observation.end()), gait_(std::move(gait)) {
@@ -296,24 +330,33 @@ class Body {
             !std::all_of(state.begin(), state.end(), [](double x) { return std::isfinite(x); }))
             throw std::invalid_argument("Invalid initial state");
         mj_setState(model_.get(), data_.get(), state.data(), mjSTATE_INTEGRATION);
-        if (!std::isfinite(impulse_y) || std::abs(impulse_y) > 30 ||
-            (impulse_y != 0 && task != "humanoid"))
+        if (impulse_step < 1 || impulse_step > 1000 || !std::isfinite(impulse_y) ||
+            std::abs(impulse_y) > 30 || (impulse_y != 0 && task != "humanoid"))
             throw std::invalid_argument("Unsupported lateral impulse");
         if (impulse_y != 0) {
             torso_ = mj_name2id(model_.get(), mjOBJ_BODY, "torso");
             if (torso_ < 1)
                 throw std::invalid_argument("Expected a torso");
             impulse_y_ = impulse_y;
+            impulse_step_ = impulse_step;
         }
         start_ = data_->qpos[0];
         start_y_ = data_->qpos[1];
         if (policy == "tqc" || policy == "tqc-ramp" || policy == "tqc-soft" ||
-            policy == "tqc-ballast" || policy == "tqc-mirror" || policy == "ppo") {
+            policy == "tqc-ballast" || policy == "tqc-mirror" || policy == "tqc-track" ||
+            policy == "tqc-load" || policy == "ppo") {
             if (task != "humanoid")
                 throw std::invalid_argument("Expected Humanoid actor");
+            if (policy == "tqc-load") {
+                if (stock.empty() || loaded.empty() || observation_.size() != 348)
+                    throw std::invalid_argument("Expected independent Humanoid reference models");
+                estimator_.emplace(Model(load(stock), mj_deleteModel),
+                                   Model(load(loaded), mj_deleteModel));
+            }
             actor_.emplace(policy == "ppo" ? "ppo" : "tqc", std::move(tensors));
-        } else if (policy == "gait" || policy == "heading" || policy == "stride") {
-            if ((policy == "heading" || policy == "stride") &&
+        } else if (policy == "gait" || policy == "heading" || policy == "stride" ||
+                   policy == "sprint") {
+            if ((policy == "heading" || policy == "stride" || policy == "sprint") &&
                 (task != "ant" || observation_.size() != 105 ||
                  !std::all_of(observation_.begin(), observation_.end(),
                               [](double x) { return std::isfinite(x); })))
@@ -341,7 +384,7 @@ class Body {
                     squared_ += d->ctrl[j] * d->ctrl[j];
                 // Deliver an external impulse for one environment step (all physics substeps).
                 // The controller only observes its consequences on the following step.
-                const bool push = steps_ == 39 && impulse_y_ != 0;
+                const bool push = steps_ + 1 == impulse_step_ && impulse_y_ != 0;
                 if (push) {
                     d->xfrc_applied[6 * torso_ + 1] = impulse_y_ / metrics_.dt();
                     f.applied_y = impulse_y_;
@@ -372,6 +415,10 @@ class Body {
         f.t = d->time;
         f.dt = stride_ * metrics_.dt();
         f.total = total_;
+        if (estimator_) {
+            f.estimated_payload = estimator_->estimate();
+            f.load_gain = estimator_->gain();
+        }
         if (steps_)
             f.control_rms = std::sqrt(squared_ / (steps_ * m->nu));
         f.forward = d->qpos[0] - start_;

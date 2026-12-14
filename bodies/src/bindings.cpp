@@ -17,7 +17,7 @@ struct ArticulatedRunner {
 
     ArticulatedRunner(const std::string &task, py::object model, py::object data, Array obs,
                       const std::string &policy, double effort, py::dict weights, py::dict gait,
-                      double impulse_y) {
+                      double impulse_y, int impulse_step, py::tuple references) {
         auto mj = py::module_::import("mujoco");
         if (!py::isinstance(model, mj.attr("MjModel")) || !py::isinstance(data, mj.attr("MjData")))
             throw std::invalid_argument("Expected a MuJoCo model and data");
@@ -35,16 +35,34 @@ struct ArticulatedRunner {
                             std::vector<double>(values.data(), values.data() + values.size()));
         }
         robolab::Gait parameters;
-        if (policy == "gait" || policy == "heading" || policy == "stride") {
+        if (policy == "gait" || policy == "heading" || policy == "stride" || policy == "sprint") {
             parameters = {gait["frequency_hz"].cast<double>(),
                           gait["bias"].cast<std::vector<double>>(),
                           gait["amplitude"].cast<std::vector<double>>(),
                           gait["phase"].cast<std::vector<double>>()};
+            if (policy == "sprint" || (policy == "stride" && gait.contains("feedback"))) {
+                auto feedback = gait["feedback"].cast<py::dict>();
+                parameters.steering = feedback["steering"].cast<double>();
+                parameters.yaw_rate = feedback["yaw_rate"].cast<double>();
+                parameters.velocity = feedback["velocity"].cast<double>();
+                parameters.displacement = feedback["displacement"].cast<double>();
+            }
+        }
+        std::array<std::vector<unsigned char>, 2> models;
+        if (references.size() != (policy == "tqc-load" ? 2u : 0u))
+            throw std::invalid_argument("Unexpected number of reference models");
+        for (std::size_t i = 0; i < references.size(); ++i) {
+            py::object ref = references[i];
+            if (!py::isinstance(ref, mj.attr("MjModel")) || ref.is(model))
+                throw std::invalid_argument("Expected a separate reference model");
+            py::array_t<unsigned char> buffer(mj.attr("mj_sizeModel")(ref).cast<int>());
+            mj.attr("mj_saveModel")(ref, py::none(), buffer);
+            models[i].assign(buffer.data(), buffer.data() + buffer.size());
         }
         body = std::make_unique<robolab::Body>(
             task, std::span(bytes.data(), bytes.size()), std::span(state.data(), state.size()),
             std::span(obs.data(), obs.size()), policy, effort, std::move(tensors),
-            std::move(parameters), impulse_y);
+            std::move(parameters), impulse_y, impulse_step, models[0], models[1]);
     }
 
     py::dict step() {
@@ -56,12 +74,17 @@ struct ArticulatedRunner {
             py::gil_scoped_release release;
             f = body->step();
         }
-        return py::dict("control_rms"_a = f.control_rms, "applied_y"_a = f.applied_y,
-                        "tick"_a = f.tick, "steps"_a = f.steps, "t"_a = f.t, "dt"_a = f.dt,
-                        "done"_a = f.done, "body"_a = f.torso, "reward"_a = f.reward,
-                        "segments"_a = f.segments, "radii"_a = f.radii, "contacts"_a = f.contacts,
-                        "episode_return"_a = f.total, "forward_m"_a = f.forward,
-                        "lateral_m"_a = f.lateral, "inference_ms"_a = f.inference_ms);
+        auto frame = py::dict(
+            "control_rms"_a = f.control_rms, "applied_y"_a = f.applied_y, "tick"_a = f.tick,
+            "steps"_a = f.steps, "t"_a = f.t, "dt"_a = f.dt, "done"_a = f.done, "body"_a = f.torso,
+            "reward"_a = f.reward, "segments"_a = f.segments, "radii"_a = f.radii,
+            "contacts"_a = f.contacts, "episode_return"_a = f.total, "forward_m"_a = f.forward,
+            "lateral_m"_a = f.lateral, "inference_ms"_a = f.inference_ms);
+        if (f.load_gain) {
+            frame["estimated_payload"] = py::cast(f.estimated_payload);
+            frame["load_gain"] = *f.load_gain;
+        }
+        return frame;
     }
 };
 } // namespace
@@ -69,8 +92,8 @@ struct ArticulatedRunner {
 PYBIND11_MODULE(robolab_bodies, m) {
     py::class_<ArticulatedRunner>(m, "Body", py::module_local())
         .def(py::init<const std::string &, py::object, py::object, Array, const std::string &,
-                      double, py::dict, py::dict, double>(),
+                      double, py::dict, py::dict, double, int, py::tuple>(),
              "task"_a, "model"_a, "data"_a, "obs"_a, "policy"_a, "effort"_a, "weights"_a, "gait"_a,
-             "impulse_y"_a = 0.)
+             "impulse_y"_a = 0., "impulse_step"_a = 40, "references"_a = py::tuple())
         .def("step", &ArticulatedRunner::step);
 }
