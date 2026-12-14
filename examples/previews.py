@@ -13,7 +13,8 @@ import imageio_ffmpeg
 import numpy as np
 from PIL import Image
 
-from robotics_lab._preview import FPS, Timeline, nearest, stream, timeline
+from robotics_lab._preview import stream
+from robotics_lab.timing import FPS, Timeline, nearest, preview_timeline
 
 
 def preview(
@@ -102,7 +103,7 @@ def tum(source: Path, root: Path) -> None:
         "tum-" + name,
         "TUM RGB-D · " + name,
         "RGB   /   Depth · near red, far blue, missing black",
-        timeline(rt, dt),
+        preview_timeline(rt, dt),
         pair,
     )
 
@@ -128,7 +129,7 @@ def euroc(source: Path, root: Path, key: str) -> None:
             "euroc-" + key,
             "EuRoC MAV · " + key,
             "Left camera   /   Right camera",
-            timeline(times),
+            preview_timeline(times),
             pair,
         )
 
