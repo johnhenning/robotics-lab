@@ -1,4 +1,4 @@
-"""Seeded LIBERO Spatial for SmolVLA. No devices or recorded initial states."""
+"""Seeded LIBERO Spatial for VLA policies. No devices or recorded initial states."""
 
 from __future__ import annotations
 
@@ -114,9 +114,12 @@ def _thumbnail(rgb: np.ndarray) -> str:
 
 
 class Simulator:
-    """One simulated arm in an isolated process, with 20 Hz relative OSC pose control."""
+    """One simulated arm in an isolated process, with 20 Hz OSC pose control."""
 
-    def __init__(self, task_id: int = 0, seed: int = 41) -> None:
+    def __init__(self, task_id: int = 0, seed: int = 41, control_mode: str = "relative") -> None:
+        if control_mode not in ("absolute", "relative"):
+            raise ValueError("Invalid OSC mode")
+        self.control_mode = control_mode
         if (
             type(task_id) is not int
             or type(seed) is not int
@@ -140,7 +143,7 @@ class Simulator:
                 SUITE,
                 n_envs=1,
                 init_states=False,
-                control_mode="relative",
+                control_mode=control_mode,
                 camera_name_mapping=CAMERAS,
                 gym_kwargs={
                     "task_ids": [task_id],
@@ -196,7 +199,13 @@ class Simulator:
         action = np.asarray(action, dtype=np.float32)
         if action.shape != (7,) or not np.isfinite(action).all():
             raise ValueError("Expected seven finite simulated action values")
-        self.action = np.clip(action, -1, 1)
+        if self.control_mode == "absolute":
+            # LIBERO absolute OSC takes metres and a rotation vector in radians.
+            if np.any(np.abs(action) > [2, 2, 2, 3.15, 3.15, 3.15, 1]):
+                raise ValueError("Out of range absolute OSC action")
+            self.action = action.copy()
+        else:
+            self.action = np.clip(action, -1, 1)
         raw, _, terminated, truncated, info = self.env.step(self.action)
         self.tick += 1
         self.success = bool(info["is_success"])
@@ -220,6 +229,7 @@ class Simulator:
             "limit": self.limit,
             "libero": {
                 "task": self.task,
+                "control_mode": self.control_mode,
                 "overhead": _thumbnail(self._raw["observation.images.camera1"]),
                 "wrist": _thumbnail(self._raw["observation.images.camera2"]),
                 "state": self._raw["observation.state"].tolist(),

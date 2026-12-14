@@ -23,6 +23,8 @@ jobs:
       - run: uv run --no-sync pytest -q
       - run: uv build --wheel
       - run: uv run --locked examples/search_gaits.py --check
+      - run: uv lock --project vla --check
+      - run: uv run --locked python vla/check_compare.py
   integration:
     runs-on: ubuntu-latest
     env:

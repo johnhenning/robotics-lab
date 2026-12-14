@@ -59,6 +59,30 @@ def check_scene(task_id: int) -> None:
     print(f"PASS Spatial {task_id}  {sim.task}")
 
 
+def check_absolute() -> None:
+    """Match the initial scene and preserve valid rotations greater than one radian."""
+    from benchmark import observation_hash
+
+    with closing(Simulator(0, 41)) as relative:
+        expected = observation_hash(relative.reset())
+    with closing(Simulator(0, 41, "absolute")) as sim:
+        obs = sim.reset()
+        assert observation_hash(obs) == expected
+        action = np.array([0, 0, 1, 3.1, 0, 0, -1], dtype=np.float32)
+        for i, value in ((0, 2.1), (3, 4), (6, 1.1)):
+            bad = action.copy()
+            bad[i] = value
+            try:
+                sim.step(bad)
+            except ValueError:
+                continue
+            raise AssertionError("Accepted an invalid absolute pose")
+        sim.step(action)
+        assert sim.tick == 1
+        assert sim.frame()["libero"]["control_mode"] == "absolute"
+        assert sim.frame()["libero"]["action"] == action.tolist()
+
+
 def check_timing() -> None:
     """Measure physics, observations, PNG thumbnails and JSON, excluding inference and writes."""
     with closing(Simulator(task_id=0, seed=41)) as sim:
@@ -89,6 +113,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--timing", action="store_true", help="Include a 280-step no-op rollout")
     args = parser.parse_args()
+    check_absolute()
     for index in range(10):
         check_scene(index)
     if args.timing:
