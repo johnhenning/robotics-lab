@@ -106,8 +106,8 @@ A missing native module raises an error when C++ is selected.
 From the parent workspace with the integration environment installed, run
 
 ```sh
-uv run robotics-lab/examples/benchmark_backends.py
-uv run robotics-lab/examples/check_uncertain_crossing.py --backend both
+uv run python robotics-lab/examples/benchmark_backends.py
+uv run python robotics-lab/examples/check_uncertain_crossing.py --backend both
 ```
 
 The first command checks agreement frame by frame and measures unpaced
@@ -128,6 +128,32 @@ From the integration checkout, append `--backend python` to
 The selected backend travels in the run configuration and each new
 warehouse frame. Older recordings may lack that field.
 
+### Reproduce moving actor contacts
+
+Use the shared workspace to replay ten failures from a separate 56-run
+stress sweep. That sweep used the legacy gate and included 33 goals, 13
+timeouts and ten contacts. The replay fixes noise at 0.03 m and runs
+each layout with pass memory both off and on. Seeds 925 and 932 test
+noise alone. Seeds 503, 925 and 932 add 25% beam loss and three ticks
+of command delay.
+
+```sh
+uv run python robotics-lab/examples/check_crossing_contacts.py
+uv run python robotics-lab/examples/check_crossing_contacts.py --backend python
+```
+
+| Supervision | Perception | Contacts | Goals | Timeouts |
+| --- | --- | ---: | ---: | ---: |
+| Legacy | Standard | 10 | 0 | 0 |
+| Supervised | Standard | 8 | 0 | 2 |
+| Legacy | Calibrated | 0 | 8 | 2 |
+| Supervised | Calibrated | 0 | 5 | 5 |
+
+These cases were selected because the legacy configuration failed.
+They cannot estimate a general contact rate. Check `closest_actor_m`
+and `stopped_in_last_12`. A moving actor can enter a stopped cart's
+footprint. Stopping alone cannot resolve every crossing.
+
 ### Extend the warehouse loop
 
 Each package owns its algorithm headers. The integration checkout builds
@@ -146,7 +172,7 @@ the standalone C++ tests and the full trace comparison.
 ```sh
 uv sync --reinstall-package robolab-warehouse
 sh robotics-lab/native/check.sh
-uv run robotics-lab/examples/check_native.py
+uv run python robotics-lab/examples/check_native.py
 ```
 
 The comparison blocks imports of the individual extension modules and
@@ -326,6 +352,12 @@ a control. Listing the other option first changed 40 of 56 decisions for
 Tev1 4B and 13 for Tev1 0.8B. Repeating the same order reproduced every
 choice and probability. Check both orders before drawing conclusions
 from a model's score on a single presentation.
+
+We also averaged the two hold probabilities and tried deferring to
+lookahead when the choices disagreed. Across six model and seed pairs,
+averaging beat the better single order once, and deferral beat it twice.
+The posterior baseline had the lowest cost on each seed. Both strategies
+use two model calls for each eligible decision.
 
 ### Inspect decisions
 
