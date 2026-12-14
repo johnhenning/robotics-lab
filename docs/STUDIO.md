@@ -144,3 +144,23 @@ OPENBLAS_NUM_THREADS=1 uv run --locked --with ../robotics-core/native \
  --with ../control-lab --with ../motion-planning-lab \
  python examples/evaluate_policies.py reports/humanoid-01
 ```
+
+## RGB-D point clouds
+
+For the existing TUM Freiburg 1 previews, run this alongside perception-lab
+with its rgbd extra. Use a fresh destination. Keep generated data private.
+
+```sh
+uv run --locked --with ../perception-lab --with numpy==1.26.4 --with pillow \
+ python examples/depth_replay.py reports/previews reports/previews \
+ ../slam-lab/data/tum/rgbd_dataset_freiburg1_{desk,xyz}
+```
+
+The exporter samples the same 10 Hz timeline and nearest timestamps as
+previews.py. It reads the raw registered PNG pairs. The compact RDC1 format
+holds camera-frame XYZ in millimetres and RGB for every eighth pixel along
+each axis, excluding missing returns and depth beyond 5 m. See
+[TUM file formats](https://cvg.cit.tum.de/data/datasets/rgbd-dataset/file_formats)
+for intrinsics and depth scale. This approximation omits lens distortion and
+motion compensation. The viewer reports the actual depth minus RGB timestamp
+difference. Keep the .cloud directory alongside its matching JSON and MP4.
