@@ -153,3 +153,15 @@ stress simultaneous clients under network interruption and run a longer
 changed-map task with occlusion, randomized geometry and more seeds. Compare
 to standard map localization in ROS 2 Nav2 and Gazebo before making claims
 about general navigation performance.
+
+### Multi-host studio
+
+[robotics-lab #7](https://github.com/johnhenning/robotics-lab/pull/7) connected
+the player. [The optional gateway](https://github.com/johnhenning/robotics-lab/pull/8)
+mounts applications under one private endpoint. See [interactive experiments](STUDIO.md)
+for the expanded setup. The Mac used a local native wheel. The separate SSH
+worker reused the testbench loop14a checkout with the new worker and navigation
+scripts. Warehouse, Humanoid, Ant and Swimmer initialized and stepped on both
+hosts. All three cached preview sequences played in mobile-width Chromium.
+Colab remains a source of recordings only. No trained locomotion policy,
+closed-loop camera replay or new production latency claim is included.
