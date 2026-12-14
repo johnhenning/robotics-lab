@@ -38,7 +38,10 @@ def test_private_handbook(tmp_path: Path) -> None:
     (tmp_path / "handbook").mkdir()
     (tmp_path / "handbook/index.html").write_text("Test")
     routes, updated = build(tmp_path)
-    assert updated == home
+    assert updated.startswith(home)
+    assert "/robolab/docs/" not in home
+    assert updated.count('href="/robolab/docs/"') == 1
+    assert "RoboLab Handbook" in updated
     section = routes.split("handle /robolab/docs/* {")[1].split("@robolab path")[0]
     assert "forward_auth 127.0.0.1:8888" in section
     assert "max_conns_per_host 2" in section
