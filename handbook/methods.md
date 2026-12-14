@@ -88,6 +88,9 @@ Metric names ending in `_m` are in metres and `_ms` are in milliseconds.
 | `robotics-runtime` | `edf`, `fixed`, `drop-expired` | Native scheduler on one simulated lane. Read misses, drops and control misses with completed-job p99 latency. Finishing exactly at the deadline counts as late. |
 | `robotics-bench` | `fifo`, `latest`, `drop-stale` | Bursty sensor queue. Compare on-time fraction, drops and late streaks. Finishing at the age budget is on time. |
 | `robotics-viz` | `uniform`, `arc-length`, `adaptive` | Simplify a timed 3D path with the same vertex budget. Compare payload bytes, reconstruction RMSE and maximum error. |
+| `robotics-safety` (optional) | `fixed-stop`, `headway`, `braking` | Simulated forward motion toward a stationary obstacle. Read minimum gap and constraint violations alongside travel distance. |
+
+The optional speed-constraint package is available on the Mac mini. Other installations list it as unavailable unless the package is installed or checked out alongside the stack. These one-dimensional trials include sensor outages and do not establish physical robot safety.
 
 For example, from `slam-lab` run the synthetic localization comparison.
 

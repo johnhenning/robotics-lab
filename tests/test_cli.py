@@ -110,3 +110,23 @@ def test_discovery_recovers_and_trial_isolated() -> None:
     ):
         catalog.trial("control-lab", ["pid"], 0, {}, 1)
     find.assert_called_once_with("control_lab")
+
+
+def test_optional_provider_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = tmp_path / "robotics-lab"
+    root.mkdir()
+    (root / "pyproject.toml").touch()
+    (root / "run-navigation.sh").touch()
+    monkeypatch.setattr(catalog, "__file__", str(root / "src" / "robotics_lab" / "catalog.py"))
+    optional = tmp_path / "robotics-safety"
+    with patch.object(catalog, "installed", return_value={}):
+        assert "robotics-safety" in catalog.describe()["unavailable"]
+        optional.mkdir()
+        (optional / "pyproject.toml").write_text(
+            '[project.scripts]\nrobotics-safety="robotics_safety.methods:main"\n'
+        )
+        with patch.object(
+            catalog, "_invoke", return_value={"methods": [{"name": "braking"}]}
+        ) as launch:
+            assert catalog.describe()["packages"]["robotics-safety"] == [{"name": "braking"}]
+            launch.assert_called_once_with("robotics-safety", optional, ["methods"])

@@ -22,6 +22,7 @@ PACKAGES = (
     "robotics-bench",
     "robotics-core",
     "robotics-runtime",
+    "robotics-safety",
     "robotics-sim",
     "robotics-viz",
     "slam-baselines",
