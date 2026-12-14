@@ -59,3 +59,39 @@ for scientific evaluation. Keep previews private under the source terms.
 Data sources are [TUM RGB-D](https://cvg.cit.tum.de/data/datasets/rgbd-dataset)
 and [EuRoC MAV](https://projects.asl.ethz.ch/datasets/doku.php?id=kmavvisualinertialdatasets).
 The tested EuRoC archive matches the checksum in slam-lab docs/EUROC.md.
+
+## Research console
+
+Use the current sibling packages including robotics-viz, robotics-belief,
+perception-lab, prediction-lab, motion-planning-lab, control-lab and robotics-sim.
+Run the standalone regression with the same overlay as run-studio.sh, replacing
+examples/studio.py with examples/check_studio.py. No network or hardware is
+required once installed. The regression simulates five controller choices,
+checks recording round trips and tests dropout, edits and articulated bodies.
+
+Warehouse experiments on the Mac support per-ray dropout, range noise,
+extra actuation lag, deterministic pallet placement and manual interventions.
+A manual step overrides the next applied velocity once. It consumes a queued
+action. The next tick returns to the controller. Apply resets the shared run.
+The SSH baseline can omit new diagnostics. Testbench configuration stays fixed.
+
+The map uses estimated world XY hits with 20 cm cells. Only occupied interior
+cells appear in the trace. A* treats unknown as free and adds pose spread
+to its margin. The existing local planner still drives the simulation. Forecast
+risk assumes a constant requested velocity and a 47 cm combined disc radius,
+even for non-circular returns. It is an uncalibrated diagnostic. NEES uses
+the reference after control. It does not update the controller or estimator.
+PID, clipped finite-horizon LQR and bounded 12-step MPC operate independently
+per axis followed by the shared speed cap. These are simulated integrator
+models. No physical controller is connected.
+
+Snapshot IDs identify saved prefixes. A run ID ties frames together across
+pages. Warehouse ticks are 30 Hz, stamp_ns uses simulation time, XY is in
+metres, covariance in square metres and action and applied in m/s. The stages
+field is in milliseconds. Per-frame wall timings are not deterministic.
+For fixed-release scheduling tests use run-navigation.sh with robotics-runtime.
+
+The active reason explains the final decision, including a yield or brake.
+The JSON advisory preserves the original two-input reasoning rule and task
+records the parallel reactive tree. This tree observes a single destination
+with a recovery budget covering the full episode and cannot override control.

@@ -5,18 +5,20 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
+from dataclasses import asdict
 from math import dist, hypot
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from control_lab import proportional
-from motion_planning_lab import blocked
-from perception_lab import ScanTracker
+from control_lab import PID, lqr, mpc, proportional
+from motion_planning_lab import astar, blocked
+from perception_lab import OccupancyGrid, ScanTracker
 from prediction_lab import predict
-from reasoning_lab import decide
-from robotics_belief import Gaussian
+from prediction_lab.risk import trajectory_risk
+from reasoning_lab import NavigationTask, decide
+from robotics_belief import Gaussian, nees
 from robotics_core import Stamp
 from robotics_core.transport import Channel
 from robotics_sim.crossing import GOAL, HZ, LENGTH, PRIOR, START, WALL, Crossing, Observation
@@ -40,8 +42,31 @@ class Navigator:
         self.pose = Gaussian([START[0] + 0.085, -0.07], np.eye(2) * 0.12**2, 0)
         self.goal = GOAL
         self.speed_cap = 1.05
+        self.grid = OccupancyGrid()
+        self.task = NavigationTask(["goal"], max_recovery_ticks=HZ * 18 + 1)
+        self.controller = "baseline"
+        self.pid = [PID(2.8, 0.06, 0.025, 2.0) for _ in range(2)]
+
+    def velocity(self, axis: int, value: float, target: float) -> float:
+        error = target - value
+        if self.controller == "pid":
+            return self.pid[axis].step(error, 1 / HZ)
+        if self.controller == "lqr":
+            return lqr(error, 1 / HZ, 2.0)
+        if self.controller == "mpc":
+            return mpc(value, [target] * 12, 1 / HZ, 2.0)
+        return proportional(error, 1.2 if self.controller == "gentle" else 2.8, 2.0)
 
     def observe(self, obs: Observation) -> dict[str, Any]:
+        stages = {}
+        last = time.perf_counter_ns()
+
+        def mark(label: str) -> None:
+            nonlocal last
+            now = time.perf_counter_ns()
+            stages[label] = (now - last) / 1e6
+            last = now
+
         ns = round(obs.tick * 1e9 / HZ)
         stamp = Stamp("sensor", "sim", ns, ns)
         if not self.channel.send(obs.tick, stamp, obs.local_xy.astype("<f4").tobytes()):
@@ -50,6 +75,7 @@ class Navigator:
         if msg is None or msg.sequence != obs.tick:
             raise RuntimeError("Missing scan")
         scan = np.frombuffer(msg.payload, "<f4").reshape(-1, 2).astype(float)
+        mark("Transport")
         if obs.tick:
             self.pose = self.pose.predict(obs.delta, np.eye(2) * 0.0015**2, ns)
         # Robust axis-aligned scan registration against the prior rectangular walls.
@@ -62,6 +88,7 @@ class Navigator:
                 fix = Gaussian([np.median(good)], [[0.01**2]], ns)
                 self.pose = self.pose.condition(fix, np.eye(2)[axis : axis + 1])
         x, y = map(float, self.pose.mean)
+        mark("Localization")
         world = scan + self.pose.mean
         inside = (
             (world[:, 0] > 0.06)
@@ -70,6 +97,15 @@ class Navigator:
         )
         # Present only non-wall returns to the causal scan tracker.
         tracks = self.tracker.update(ns, [tuple(p) for p in scan[inside]], (x, y, 0.0), now_ns=ns)
+        mark("Tracking")
+        self.grid.update((x, y), world)
+        cells = [
+            (round(u, 2), round(v, 2), round(p, 2))
+            for u, v, p in self.grid.occupied()
+            if 0.15 < u < LENGTH - 0.15 and abs(v) < WALL - 0.15
+        ]
+        mark("Mapping")
+        forecasts = {}
         objects = []
         for tr in tracks:
             h = self.history[tr.track_id]
@@ -78,20 +114,28 @@ class Navigator:
             h.append((ns, tr.position))
             del h[:-18]
             forecast = predict(h, (0.25, 0.5, 1.0)) if len(h) >= 8 else ()
+            if forecast:
+                forecasts[tr.track_id] = forecast
             moving = tr.velocity is not None and hypot(*tr.velocity) > 0.19
             objects.append(
                 Object(tr.track_id, tr.position, tuple(f.position for f in forecast), moving)
             )
+        mark("Forecast")
         deviation = 2 * float(np.sqrt(np.trace(self.pose.cov)))
         route = self.planner.plan((x, y), self.goal, objects, deviation)
         target = route.waypoint
         reason = decide(localized=deviation < 0.2, blocked=route.decision == "detour")
+        mark("Planning")
         vx, vy = limit(
-            proportional(target[0] - x, 2.8, 2.0),
-            proportional(target[1] - y, 2.8, 2.0),
+            self.velocity(0, x, target[0]),
+            self.velocity(1, y, target[1]),
             self.speed_cap,
         )
         decision = route.decision
+        if decision in ("arrived", "yield") or reason == "relocalize":
+            for pid in self.pid:
+                pid.reset()
+            vx = vy = 0.0
         if reason == "relocalize":
             vx = vy = 0.0
             decision = reason
@@ -104,7 +148,39 @@ class Navigator:
             if mask.any() and blocked(float(along[mask].min()), speed * 0.10, 0.28):
                 vx = vy = 0.0
                 decision = "brake"
+        mark("Control")
+        # Shadow analysis receives no simulator references and never changes commands.
+        risks = {}
+        for key, path in forecasts.items():
+            ego = [(f.target_ns, (x + vx * f.horizon_s, y + vy * f.horizon_s)) for f in path]
+            risks[str(key)] = trajectory_risk([(1.0, path)], ego, 0.47, ego_sigma_m=deviation / 2)
+        candidate = astar((x, y), self.goal, cells, margin=0.08 + deviation)
+        task = self.task.tick(
+            ns,
+            localized=deviation < 0.2,
+            blocked=None if decision in ("yield", "brake") else decision == "detour",
+            reached="goal" if decision == "arrived" else None,
+        )
+        mark("Shadow")
         return dict(
+            controller=self.controller,
+            occupied=cells,
+            candidate=[[round(a, 4), round(b, 4)] for a, b in candidate],
+            risk=risks,
+            cov=self.pose.cov.tolist(),
+            advisory=reason,
+            reason={
+                "yield": "Predicted conflict",
+                "brake": "Near return",
+                "arrived": "Goal tolerance",
+                "detour": "Map obstruction",
+                "relocalize": "Pose uncertainty",
+                "continue": "Route open",
+            }[decision],
+            task=asdict(task),
+            hazard=route.hazard,
+            stages=stages,
+            stamp_ns=ns,
             t=obs.tick / HZ,
             tick=obs.tick,
             ego=[x, y],
@@ -120,9 +196,23 @@ class Navigator:
 
 
 class Episode:
-    def __init__(self, mode: str, seed: int) -> None:
+    def __init__(
+        self,
+        mode: str,
+        seed: int,
+        *,
+        noise: float = 0.006,
+        dropout: float = 0,
+        delay: int = 0,
+        obstacle: str = "scenario",
+    ) -> None:
         changed, actor = MODES[mode]
-        self.env = Crossing(changed=changed, crossing=actor, seed=seed)
+        self.env = Crossing(
+            changed=changed, crossing=actor, seed=seed, range_noise=noise, dropout=dropout
+        )
+        self.delay = deque([(0.0, 0.0)] * delay)
+        if obstacle != "scenario":
+            self.edit(obstacle, seed)
         self.agent = Navigator(
             ScanTracker(),
             Planner(),
@@ -139,11 +229,53 @@ class Episode:
         self.mode = mode
         self.seed = seed
 
+    def edit(self, obstacle: str, seed: int) -> None:
+        rng = np.random.default_rng(seed)
+        choices = {
+            "clear": None,
+            "north": (6.35, 1.45),
+            "south": PRIOR,
+            "center": (6.35, 0.0),
+            "seeded": (float(rng.uniform(5.2, 7.2)), float(rng.uniform(-1.7, 1.7))),
+        }
+        self.env.set_box(choices[obstacle])
+
+    def intervene(self, command: str) -> None:
+        vectors = {
+            "east": (0.6, 0),
+            "west": (-0.6, 0),
+            "northward": (0, 0.6),
+            "southward": (0, -0.6),
+            "stop": (0, 0),
+        }
+        if command in vectors:
+            self.manual = vectors[command]
+        elif command in ("spawn", "remove"):
+            self.env.set_actor(command == "spawn")
+        elif command in ("clear", "north", "south", "center", "seeded"):
+            self.edit(command, self.seed)
+        else:
+            raise ValueError("Unknown intervention")
+        self.intervention = command
+
     def step(self) -> dict[str, Any]:
         start = time.perf_counter_ns()
         if self.frame:
-            self.env.advance(*self.frame["action"])
-        frame = self.agent.observe(self.env.sense())
+            self.delay.append(tuple(self.frame["action"]))
+            applied = self.delay.popleft()
+            if hasattr(self, "manual"):
+                applied = self.manual
+                del self.manual
+            self.env.advance(*applied)
+        else:
+            applied = (0.0, 0.0)
+        obs = self.env.sense()
+        sensed = time.perf_counter_ns()
+        frame = self.agent.observe(obs)
+        frame["stages"]["Physics + scan"] = (sensed - start) / 1e6
+        frame["applied"] = applied
+        frame["intervention"] = getattr(self, "intervention", None)
+        self.intervention = None
         truth = self.env.reference()
         done = (
             "contact"
@@ -155,6 +287,7 @@ class Episode:
             )
         )
         frame.update(
+            nees=nees(self.agent.pose, truth.cart, stamp_ns=frame["stamp_ns"], frame="world"),
             cart=truth.cart,
             box=truth.box,
             actor=truth.actor,
@@ -183,6 +316,7 @@ def trial(mode: str, seed: int, paced: bool) -> dict[str, Any]:
     try:
         if paced:
             from robotics_runtime import Task, run
+            from robotics_runtime.telemetry import summarize
 
             events = run([Task(33333333, HZ * 18 + 1, update, budget_ns=15_000_000)])
             timings = [e._asdict() for e in events[: len(frames)]]
@@ -202,6 +336,7 @@ def trial(mode: str, seed: int, paced: bool) -> dict[str, Any]:
         if paced:
             ready = [(t["finish_ns"] - t["release_ns"]) * 1e-6 for t in timings]
             summary.update(
+                lane=asdict(summarize(events[: len(frames)])[0]),
                 misses=sum(t["missed"] for t in timings),
                 ready_p99_ms=float(np.percentile(ready, 99)),
             )
