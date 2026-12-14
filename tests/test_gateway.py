@@ -26,3 +26,21 @@ def test_app_entry(tmp_path: Path) -> None:
     path.rename(apps / "bad name.json")
     with pytest.raises(ValueError):
         build(tmp_path)
+
+
+def test_private_handbook(tmp_path: Path) -> None:
+    apps = tmp_path / "apps"
+    apps.mkdir()
+    (apps / "robolab.json").write_text(json.dumps(dict(port=8888, title="Lab", description="Lab")))
+    (tmp_path / "home.html").write_text("<!-- apps -->")
+    original, home = build(tmp_path)
+    assert "/robolab/docs" not in original
+    (tmp_path / "handbook").mkdir()
+    (tmp_path / "handbook/index.html").write_text("Test")
+    routes, updated = build(tmp_path)
+    assert updated == home
+    section = routes.split("handle /robolab/docs/* {")[1].split("@robolab path")[0]
+    assert "forward_auth 127.0.0.1:8888" in section
+    assert section.index("uri /api/state") < section.index("file_server")
+    assert f"root * {tmp_path}/handbook" in section
+    assert "reverse_proxy 127.0.0.1:8888" in routes

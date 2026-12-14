@@ -40,6 +40,27 @@ def build(root: Path) -> tuple[str, str]:
         port = spec["port"]
         if type(port) is not int or not 1 <= port <= 65535 or port == 8787:
             raise ValueError(f"Invalid upstream port for {name}")
+        if name == "robolab" and (root / "handbook/index.html").is_file():
+            # Reuse Studio's trusted-proxy owner check, including for search and assets.
+            # Path-specific handles take precedence over the parent named matcher.
+            routes += [
+                "    handle /robolab/docs {",
+                "        redir * /robolab/docs/ 308",
+                "    }",
+                "    handle /robolab/docs/* {",
+                f"        forward_auth 127.0.0.1:{port} {{",
+                "            uri /api/state",
+                "        }",
+                "        uri strip_prefix /robolab/docs",
+                f"        root * {root}/handbook",
+                '        header Cache-Control "private, no-store"',
+                '        header X-Robots-Tag "noindex, nofollow"',
+                '        header X-Content-Type-Options "nosniff"',
+                '        header Referrer-Policy "no-referrer"',
+                "        header Content-Security-Policy \"frame-ancestors 'none'; base-uri 'self'\"",
+                "        file_server",
+                "    }",
+            ]
         routes += [
             f"    @{name} path /{name} /{name}/*",
             f"    handle @{name} {{",
