@@ -1,0 +1,45 @@
+---
+slug: /
+title: Start here
+hide_title: true
+hide_table_of_contents: true
+---
+import Link from '@docusaurus/Link';
+
+<div className="hero-panel">
+<div className="eyebrow">ROBOTICS RESEARCH &nbsp; / &nbsp; FIELD GUIDE</div>
+<h1>Work with RoboLab</h1>
+<p>Run a cart through a changing warehouse. Inspect the moment it yields, replace one component and compare the same scenario.</p>
+<svg viewBox="0 0 620 130" role="img" aria-label="A planned path bends around a pallet and crosses a moving track on the way to a goal.">
+<defs><pattern id="ticks" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.4" fill="#7ab4ca" opacity=".42"/></pattern></defs>
+<rect width="620" height="130" fill="url(#ticks)" />
+<g stroke="#7ab4ca" fill="#20465d" strokeWidth="2">
+{[120,184,286,350].map(x=><rect key={x} x={x} y={x<250?8:73} width="50" height="48" rx="5"/>)}
+</g>
+<path d="M40 86H187C250 86 241 35 304 35H403C469 35 466 86 530 86H577" stroke="#61efd1" strokeWidth="4" fill="none" strokeLinecap="round"/>
+<path d="M481 119L481 12L474 22M481 12L488 22" stroke="#ffc77d" strokeDasharray="6 4" strokeWidth="2.5" fill="none"/>
+<circle cx="481" cy="90" r="11" fill="#ffc77d"/>
+<circle cx="481" cy="90" r="20" fill="none" stroke="#ffc77d" strokeOpacity=".6"/>
+<rect x="25" y="72" width="32" height="28" rx="7" fill="#61efd1"/>
+<path d="M36 78L47 86L36 94Z" fill="#102641"/>
+<circle cx="577" cy="86" r="15" fill="#102641" stroke="#61efd1" strokeWidth="3"/>
+<circle cx="577" cy="86" r="6" fill="#61efd1"/>
+</svg>
+<Link to="/quickstart/">First headless run →</Link>
+<Link to="/studio/">Use Studio</Link>
+</div>
+
+## Choose a task
+
+<div className="lab-grid">
+{[
+['planner','Change a decision','Inject a planner and check whether it recovers two timed-out runs.','Extend planning'],
+['estimation','Explain an arrival error','Compare wheel odometry with landmark updates on a curved path.','Run the EKF'],
+['runtime','Find a slow tick','Separate simulated time from scheduler delays and playback speed.','Trace the runtime'],
+['replay','Review a recording','Follow one frame across pages and compare two experiments.','Inspect a run'],
+].map(([path,title,detail,action])=><Link key={path} to={'/'+path+'/'}><strong>{title}</strong><span>{detail}</span>{action} →</Link>)}
+</div>
+
+[Source map](architecture.md) · [Python API](api/index.md) · [HTTP API](http.md) · [Build the handbook](contribute.md)
+
+All control examples use simulation. Studio shares one live session. Run experiments in a local process to preserve another researcher's session.

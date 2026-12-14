@@ -19,3 +19,7 @@ mlruns/
 *.onnx
 *.safetensors
 .DS_Store
+
+website/node_modules/
+website/.docusaurus/
+website/.cache/
