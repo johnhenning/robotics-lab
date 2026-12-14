@@ -151,3 +151,5 @@ are available for tracking. Compare accuracy as well as latency. The fixed
 budget is strictly under 1/30 s from each camera release to online pose,
 including the last frame. The separate next-release metric follows actual
 camera intervals and excludes the final sample.
+
+See [the cross-repository validation ledger](docs/VALIDATION.md) for timing, accuracy, evidence and limitations.
