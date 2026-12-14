@@ -518,7 +518,7 @@ source = { directory = "../native" }
 [[package]]
 name = "robotics-belief"
 version = "0.1.0"
-source = { git = "https://github.com/johnhenning/robotics-belief.git?branch=main#d55bded4dd82a8df15dffee3427218fb77e1bb6e" }
+source = { git = "https://github.com/johnhenning/robotics-belief.git?branch=main#886e634994454448ae01f58f2221c6a6866226b5" }
 dependencies = [
     { name = "numpy" },
     { name = "robolab-methods" },
@@ -573,7 +573,7 @@ dependencies = [
 [[package]]
 name = "robotics-sim"
 version = "0.1.0"
-source = { git = "https://github.com/johnhenning/robotics-sim.git?branch=main#1ba561968365997a353f7436f45f5a8839c003c9" }
+source = { git = "https://github.com/johnhenning/robotics-sim.git?branch=main#d8e90893e75b477c1f268df3b802c81af84c7370" }
 dependencies = [
     { name = "gymnasium", extra = ["mujoco"] },
     { name = "mujoco" },
@@ -589,7 +589,7 @@ source = { git = "https://github.com/johnhenning/robotics-core.git?subdirectory=
 [[package]]
 name = "robotics-viz"
 version = "0.1.0"
-source = { git = "https://github.com/johnhenning/robotics-viz.git?branch=main#6375598fac538955ef2e9c60cffd3bce93a1183c" }
+source = { git = "https://github.com/johnhenning/robotics-viz.git?branch=main#9350d916d7b0f020aeb19f5101bd17b1ae35ce9a" }
 dependencies = [
     { name = "numpy" },
     { name = "pyarrow" },

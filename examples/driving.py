@@ -1,9 +1,11 @@
 """Rig a native road experiment and timestamp the snapshots for Studio."""
 
+from base64 import b64encode
 from time import perf_counter_ns
 from typing import Any
 
-SCENARIOS = ("city", "highway", "merge", "crosswalk", "braking")
+SCENARIOS = ("city", "highway", "merge", "crosswalk", "braking", "random")
+SENSING = ("fusion", "camera-off", "lidar-off", "oracle")
 PROFILES = ("normal", "cautious")
 DENSITIES = ("standard", "busy")
 HZ = 30
@@ -16,16 +18,18 @@ class Driving:
     def __init__(self, mode: str, seed: int, options: dict[str, Any]) -> None:
         from robolab_bodies import Driving as Native
 
+        options = {"sensing": "fusion", **options}
         if mode not in SCENARIOS or type(seed) is not int or not 0 <= seed <= 999999:
             raise ValueError("Unknown road scenario or invalid seed")
         if (
-            options.keys() != {"profile", "traffic"}
+            options.keys() != {"profile", "traffic", "sensing"}
+            or options["sensing"] not in SENSING
             or options["profile"] not in PROFILES
             or options["traffic"] not in DENSITIES
         ):
             raise ValueError("Choose a driving profile and traffic density")
-        self.config = {"mode": mode, **options}
-        self.native = Native(mode, seed, options["profile"], options["traffic"])
+        self.config = {"mode": mode, "profile": options["profile"], "traffic": options["traffic"]}
+        self.native = Native(mode, seed, options["profile"], options["traffic"], options["sensing"])
 
     def step(self) -> dict[str, Any]:
         begin = perf_counter_ns()
@@ -33,6 +37,8 @@ class Driving:
             raise RuntimeError("Driving episode ended")
         frame = self.native.step()
         frame["road"].update(self.config)
+        if sensor := frame["road"].get("sensor"):
+            sensor["image"] = b64encode(sensor["image"]).decode("ascii")
         frame.update(
             t=frame["tick"] / HZ,
             dt=1 / HZ,

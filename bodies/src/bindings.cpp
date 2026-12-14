@@ -112,8 +112,8 @@ struct ArticulatedRunner {
 
 PYBIND11_MODULE(robolab_bodies, m) {
     py::class_<robolab::Driving>(m, "Driving", py::module_local())
-        .def(py::init<const std::string &, int, const std::string &, const std::string &>(),
-             "mode"_a, "seed"_a, "profile"_a, "traffic"_a)
+        .def(py::init<const std::string &, int, const std::string &, const std::string &, const std::string &>(),
+             "mode"_a, "seed"_a, "profile"_a, "traffic"_a, "sensing"_a = "fusion")
         .def("step", &robolab::Driving::step);
     py::class_<ArticulatedRunner>(m, "Body", py::module_local())
         .def(py::init<const std::string &, py::object, py::object, Array, const std::string &,

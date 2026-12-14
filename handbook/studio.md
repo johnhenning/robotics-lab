@@ -12,62 +12,91 @@ changing the shared session, open [Recordings](replay.md).
 
 ## Drive through traffic
 
-In **Simulation → Live**, choose one of these environments. Studio selects
-the local **Mac mini** worker. Choose **Normal** and **Busy**, set seed
-**41**, and select **Load**. Choose **Start** to drive. Save any current
-work before loading a different scenario.
+In **Simulation → Live**, save any work you want to keep. Pick **Random roads**,
+**Normal**, **Busy** and **Fusion**, set seed **41**, then choose **Load**
+and **Start**. The Mac mini runs the experiment. This seed takes you to a
+T-junction. Pause as the light turns green and check whether the crossing
+is clear before the car accelerates.
 
-| Environment | What to look for |
+| Environment | What to investigate |
 |---|---|
-| City intersection | Cross traffic passes through the signalized junction. Watch the driver stay stopped on green until people finish crossing. |
-| Highway traffic | The blue car follows a slower truck, checks the next lane and changes lanes to pass. |
-| On-ramp merge | The car adjusts its speed for a gap, then joins the right lane. |
-| Pedestrian crossing | Walkers enter a marked crossing on a two-way street. The car yields without a signal. |
-| Sudden braking | The lead car brakes hard, slows down and resumes. Watch the lead car’s label and the blue car’s acceleration in Control. |
+| City intersection | Does the driver keep yielding to people after the light turns green? |
+| Highway traffic | When does the car find a gap to pass the slower truck? |
+| On-ramp merge | How does the car adjust its speed to join the right lane? |
+| Pedestrian crossing | Can the car detect a walker and yield without a traffic light? |
+| Sudden braking | Compare the estimated lead speed and commanded braking as traffic slows. |
+| Random roads | Change the seed for a four-way junction, either orientation of a T-junction, a crossing, a ramp or a two- or three-lane motorway with passing or braking traffic. |
 
-Choose **3D** or **Top**. Toggle **Route**, **Forecasts** and **Labels**.
-The green line is the current plan. Purple marks project present motion
-1.5 seconds ahead. Labels show m/s and Telemetry shows the blue car's speed
-in km/h. The gap is the smallest distance to any actor's footprint,
-including people and vehicles in adjacent lanes.
+Random roads samples a single road segment with traffic. It varies lane
+width (3.2–3.9 m), junction position, ramp geometry and incident timing.
+Keep the same seed to repeat the layout while you change sensing, driver
+or traffic. **Cautious** lowers the desired speed and increases following
+time. **Busy** adds traffic.
 
-Pause, save and open **Recordings**. Scrub the intersection to roughly six
-seconds. Switch between **Simulation** to check the signal, **Reasoning**
-to see the change from stopping to yielding and **Control** to inspect
-the next steering and acceleration command. Return to Live, repeat with
-**Cautious** and save again. Under **Benchmarks**, choose the first drive
-as the comparison. Compare the same seed and traffic through the same
-timestamp. Cautious changes desired speed and following time. **Busy**
-adds traffic to the standard scene.
+### Trace a decision back to its inputs
+
+1. Pause the drive or open a saved recording. Use **Top** or **3D**.
+   Turn off **Truth** to see the estimated scene. Toggle **LiDAR**,
+   **Tracks**, **Route**, **Forecasts** and **Labels** independently.
+2. In **Perception**, inspect the panoramic RGB image and laser returns.
+   Select a track, then open **Prediction** at the same tick. Look for
+   its projected positions 0.5, 1 and 2 seconds ahead. An increasing age
+   means the filter is extrapolating after missing a measurement.
+3. Check **SLAM** for reflector fixes and **Belief** for uncertainty.
+   Inspect **Reasoning**, **Planning** and **Control** for the decision,
+   route and next command. Turn on **Truth** to compare with the simulator.
+   Clearance is an evaluation metric over simulated footprints.
+4. Save the drive. Repeat with **Camera off** or **LiDAR off**. Both
+   simulate a complete stream outage from launch. The controller brakes
+   and waits, so a timeout is expected. **Oracle · truth** runs the
+   previous ideal-state driver. Compare the recordings in **Benchmarks**
+   at the same timestamp. Older recordings retain their original inputs.
 
 ### Reproduce a traffic experiment
 
-From robotics-lab, run the scripted integration checks or request a paired
-matrix. These commands use the Studio dependency group and leave the live
-session unchanged.
+From robotics-lab, run the integration checks and a paired 192-drive
+experiment. Both commands use the locked Studio environment through
+`uv run` and leave the shared session unchanged.
 
 ```sh
 sh stack/launch.sh studio python examples/check_driving.py
 sh stack/launch.sh studio python examples/benchmark_driving.py \
-  --modes city highway merge crosswalk braking --seeds 41 42 43 44 \
-  --profiles normal cautious --traffic standard busy --output reports/driving.json
+  --modes city highway merge crosswalk braking random --seeds 41 42 43 44 \
+  --profiles normal cautious --traffic standard busy --sensing fusion oracle \
+  --output reports/driving.json
 ```
 
-The launcher calls `uv run` with the locked Studio dependencies. From the
-full workspace root you can also use `uv run python robotics-lab/examples/check_driving.py`.
-The second command runs 80 episodes. Compare completion, time, smallest
-sampled gap, peak braking and ticks spent in each decision. Its unpaced
-timings include converting the native snapshot to a Python object. Browser
-rendering, network delivery and real-time scheduling are outside this test.
+Compare completion, gap and braking across paired runs. Position RMSE
+uses the estimated and reference XY positions. One-second forecast error
+uses a one-to-one match at prediction time, then measures distance to the
+same actor 30 ticks later. Check match counts alongside error. Unmatched
+objects contribute no error sample. Worker timing includes snapshot
+conversion and excludes the browser, network and real-time scheduler.
 
-The [C++20 simulator](https://github.com/johnhenning/robotics-sim/blob/main/include/robotics_sim/driving.hpp)
-runs traffic, a kinematic bicycle and the driver together. It evaluates
-oriented rectangular footprints at 120 Hz and exports [30 Hz snapshots](http.md#driving-frames)
-through [the worker](https://github.com/johnhenning/robotics-lab/blob/main/examples/driving.py).
-A run ends on goal, collision or tick 590. The driver observes ideal actor
-states in a synthetic scene. Background traffic follows scripted paths.
-Camera detection, occlusion, pose estimation and belief updates are
-unavailable. This experiment does not measure real-world driving safety.
+### How the driving stack works
+
+The [simulator](https://github.com/johnhenning/robotics-sim/blob/main/include/robotics_sim/driving.hpp)
+advances a bicycle model and scripted actors at 120 Hz. Every 30 Hz tick,
+a [sensor rig](https://github.com/johnhenning/robotics-sim/blob/main/include/robotics_sim/road_sensors.hpp)
+renders a 512×48 panoramic RGB image and measures 720 planar LiDAR ranges
+up to 65 m with noise, occlusion and dropout. Wheel speed and heading
+are noisy too. The car starts with a known launch pose and road map.
+It aligns anonymous reflector returns to a known grid. This is localization
+against a prior map. It does not construct a map of an unknown city.
+
+The [native pipeline](https://github.com/johnhenning/robotics-lab/blob/main/bodies/include/robolab/road_stack.hpp)
+groups laser returns by measured paint color and distance, reads signal
+pixels, filters positions and velocities, forecasts motion and checks
+gaps. The planner uses road geometry and estimates to choose a maneuver
+and track its route. It uses the same motorway policy across passing and
+braking trials. Python configures experiments and receives [snapshots](http.md#driving-frames).
+Reference positions, IDs and light states are available for display and scoring.
+
+These synthetic scenes use simple colors, rectangular footprints and a
+rule-based driver. Occlusion can break track identities. The risk display
+estimates proximity along a straight projection of current motion, so it
+can miss conflicts during turns and lane changes. Results describe this
+simulator only.
 
 ## Follow a warehouse crossing
 

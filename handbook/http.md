@@ -48,36 +48,54 @@ Use a recording when you need every saved frame.
 
 ## Driving frames
 
-When `driving` is true, the local Mac mini worker accepts `city`,
-`highway`, `merge`, `crosswalk` and `braking`. For a reset use the
-current generation, an integer seed, the target and exactly two options.
-This example is a request body for an isolated test instance.
+When `road_sensors` is true, the Mac mini worker accepts `city`, `highway`,
+`merge`, `crosswalk`, `braking` and `random`. This example uses generation 1
+on an isolated test server. Substitute the generation from the current state.
 
 ```json
 {
   "op": "reset", "generation": 1, "target": "Mac mini",
-  "mode": "city", "seed": 41,
-  "options": {"profile": "normal", "traffic": "busy"}
+  "mode": "random", "seed": 41,
+  "options": {"profile": "normal", "traffic": "busy", "sensing": "fusion"}
 }
 ```
 
-Profiles are `normal` and `cautious`. Traffic is `standard` or `busy`.
-Start, pause, speed, step, save and reset use the usual commands. Cart
-interventions are unavailable. The backend is `cpp`.
+Choose `normal` or `cautious`, `standard` or `busy`, and an integer seed
+from 0 through 999999. Sensing accepts `fusion` (default), `camera-off`,
+`lidar-off` or `oracle`. Workers advertising only `driving` accept the five
+fixed scenes without a sensing option. Start, pause, speed, step, save
+and reset apply to driving. Cart interventions are unavailable.
 
 | Snapshot field | Meaning |
 |---|---|
-| `tick`, `t`, `dt`, `limit` | Reset at tick 0, simulation time in seconds, 1/30 s interval, last possible tick 590 |
-| `decision`, `clearance`, `done` | Driver decision, minimum signed gap to another footprint in metres, null or `goal`, `collision`, `timeout` |
-| `road.mode`, `road.profile`, `road.traffic`, `road.signal` | Confirmed scenario settings and signal facing the ego car, or `none` |
-| `road.ego`, `road.actors` | Ego car and list of other actors. Each has `id`, `kind`, `x`, `y`, `yaw`, `speed`, `length` and `width` |
-| `road.path`, `road.goal_x` | Ordered XY route points and finish X coordinate in metres |
-| `road.target_speed`, `road.steering`, `road.accel` | Next command in m/s, radians and m/s² |
+| `tick`, `t`, `dt`, `limit` | Tick 0 through 590, seconds, 1/30 s interval, tick limit |
+| `stamp_ns` | Integer simulation time, tick × 1,000,000,000 divided by 30 and rounded down |
+| `decision`, `done` | Action and outcome, null until goal, collision or timeout |
+| `road.mode`, `road.profile`, `road.traffic`, `road.sensing` | Confirmed experiment settings |
+| `road.layout` | Realized scenario, junction, lane width in `lane`, lane count, offset, ramp endpoints and start XY |
+| `road.path`, `road.goal_x` | Ordered XY route points and finish coordinate in metres |
+| `road.target_speed`, `road.steering`, `road.accel` | Command for the next interval in m/s, radians and m/s² |
+| `road.ego`, `road.actors`, `road.signal`, `clearance` | Reference state, true signal and minimum signed footprint gap for evaluation |
 
-Positive X is east, positive Y is north. Positions are footprint centres
-in metres. Yaw increases counterclockwise from east in radians. Speeds
-are in m/s. Actor kinds are `ego`, `car`, `truck` and `person`. Forecasts
-are browser projections. Use recorded actor positions for evaluation.
+Fusion and outage frames include `road.sensor`. Oracle and older recordings
+have no sensor object. Use `run_id` and `tick` to align all stages of a run.
+
+| Sensor field | Meaning |
+|---|---|
+| `image` | Base64 RGB8, row-major 128×24 preview, forward in the centre. Empty string with camera off |
+| `scan`, `lidar_hits` | Up to 120 preview XY points in the car frame (forward, left) and count before decimation |
+| `pose`, `speed`, `sigma` | Estimated map [x, y, yaw], measured speed and position standard deviation per axis |
+| `fixes`, `nis` | Accepted reflector count and normalized innovation squared. Ignore NIS when the count is zero |
+| `signal`, `detections` | Image-based light state, including unknown or none, and count of fused detections |
+| `tracks` | Estimated ID, kind, x, y, vx, vy, position sigma, seconds since last match in `age`, and three future XY points at 0.5, 1 and 2 s |
+| `risk`, `override` | Heuristic proximity score from 0 to 1 and guard reason. Ignore the score during a sensor or localization stop |
+
+Map X points east, Y north, yaw counterclockwise from east in radians.
+Distances are in metres and velocities in m/s. Reference actors have
+`id`, `kind`, `x`, `y`, `yaw`, `speed`, `length` and `width`. Track IDs
+are independent. Do not join them to reference IDs. Recordings store
+the estimated state and preview streams for inspection. Rerun the seeded
+experiment for the full-resolution sensor inputs.
 
 ## Warehouse decision fields
 

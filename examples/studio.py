@@ -62,6 +62,7 @@ def main() -> None:
         locomotion=True,
         disturbances=True,
         driving=True,
+        road_sensors=True,
         supervision=not args.legacy_only,
         warehouse_methods=WAREHOUSE_METHODS if not args.legacy_only else None,
     )
