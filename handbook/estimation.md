@@ -100,7 +100,7 @@ Start with the [SLAM package map](https://github.com/johnhenning/slam-lab/blob/m
 | `mapping` | Change submap persistence, loop retrieval or pose graph optimization |
 | `learning` | Train a model, change preprocessing or export a checkpoint |
 | `bridges` | Integrate an external solver in its own process |
-| `solvers.da3` | Launch DA3 in its isolated environment and check CPU inference |
+| `solvers.da3` | Launch DA3 with the optional `da3` group and check CPU inference |
 | `streams` | Add a dataset reader or change observation transport |
 | `diagnostics` | Measure resource use or export experiment metrics |
 
@@ -108,14 +108,16 @@ For example, an extension importing `slam_lab.graph` must now import `slam_lab.m
 
 ## Verify DA3 locally
 
-Run the [two-view smoke test](https://github.com/johnhenning/slam-lab/blob/main/src/slam_lab/solvers/da3/smoke.py) from the workspace. The first run installs the isolated solver. It uses synthetic images and randomly initialized weights. Expect depth with shape `(2, 126, 168)`. This checks the CPU inference path only.
+Run the [two-view smoke test](https://github.com/johnhenning/slam-lab/blob/main/src/slam_lab/solvers/da3/smoke.py) from the workspace. The `da3` group adds the optional dependencies to SLAM Lab’s existing `.venv` using its root `uv.lock`. The test uses synthetic images and randomly initialized weights. Expect depth with shape `(2, 126, 168)`. This checks the CPU inference path only.
 
 ```sh
 cd slam-lab
-uv run --locked --project environments/da3 src/slam_lab/solvers/da3/run.py -m slam_lab.solvers.da3.smoke
+uv run --group da3 slam-da3 -m slam_lab.solvers.da3.smoke
 ```
 
-The solver overrides the upstream NumPy limit and locks NumPy 2.5.5 on Python 3.14. On macOS the launcher shares one OpenMP library between Torch and PyCOLMAP and uses the Torch fallback for xFormers. The Linux x86-64 Open3D wheel needs glibc 2.35 or newer. For pretrained evaluation, follow the [TUM benchmark guide](https://github.com/johnhenning/slam-lab/blob/main/docs/BENCHMARKS.md). Keep weights and RGB-D data outside Git.
+SLAM Lab pins NumPy 2.5.5 on Python 3.14. This experimental configuration exceeds DA3’s declared Python and NumPy versions. It uses SLAM Lab’s headless OpenCV package. On macOS the launcher shares one OpenMP library between Torch and PyCOLMAP and uses the Torch fallback for xFormers. The Linux x86-64 Open3D wheel needs glibc 2.35 or newer. For pretrained evaluation, follow the [TUM benchmark guide](https://github.com/johnhenning/slam-lab/blob/main/docs/BENCHMARKS.md). Keep weights and RGB-D data outside Git.
+
+Run `uv sync --locked` from `slam-lab` to return to the default install. This removes the optional group and any unselected extras.
 
 ### Which methods can I run?
 
