@@ -24,6 +24,7 @@ def trial(
     episode = Body(mode, seed, dict(policy=policy, backend=backend, effort=effort, **conditions))
     times = []
     applied = 0.0
+    path = []
     try:
         frame = episode.step()
         while not frame["done"]:
@@ -31,6 +32,7 @@ def trial(
             frame = episode.step()
             times.append((time.perf_counter_ns() - start) / 1e6)
             applied += frame["applied_y"]
+            path.append(abs(frame["lateral_m"]))
         return dict(
             mode=mode,
             policy=policy,
@@ -41,12 +43,16 @@ def trial(
             outcome=frame["done"],
             applied_y=applied,
             payload_kg=frame.get("payload_kg"),
+            estimated_payload=frame.get("estimated_payload"),
+            load_gain=frame.get("load_gain"),
             control_rms=frame["control_rms"],
             conditions=conditions,
             reward=frame["episode_return"],
             forward_m=frame["forward_m"],
             lateral_m=abs(frame["lateral_m"]),
             signed_lateral_m=frame["lateral_m"],
+            mean_abs_y_m=fmean(path),
+            peak_abs_y_m=max(path),
             actor_sha256=frame.get("actor_sha256"),
             p95_ms=float(np.percentile(times, 95)),
         ), times
@@ -65,7 +71,15 @@ def summarize(rows: list[Record], t: list[float]) -> Record:
         falls=sum(r["outcome"] == "terminated" for r in rows),
         **{
             k: fmean(r[k] for r in rows)
-            for k in ("steps", "reward", "forward_m", "lateral_m", "control_rms")
+            for k in (
+                "steps",
+                "reward",
+                "forward_m",
+                "lateral_m",
+                "mean_abs_y_m",
+                "peak_abs_y_m",
+                "control_rms",
+            )
         },
         frames=len(t),
         p50_ms=float(np.percentile(t, 50)),

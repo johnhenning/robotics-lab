@@ -13,6 +13,8 @@ from unittest.mock import patch
 
 import numpy as np
 import worker
+from benchmark_conditions import push_step
+from payload import BlindPayload
 from policies import (
     DIGESTS,
     REVISIONS,
@@ -45,6 +47,12 @@ def reject_invalid() -> None:
         ("humanoid", {"reset_noise": float("inf")}),
         ("humanoid", {"impulse_y": True}),
         ("humanoid", {"impulse_y": 31}),
+        ("humanoid", {"impulse_y": 1, "impulse_step": 0}),
+        ("humanoid", {"impulse_y": 1, "impulse_step": 1001}),
+        ("humanoid", {"impulse_y": 1, "impulse_step": True}),
+        ("humanoid", {"impulse_step": 40}),
+        ("ant", {"policy": "tqc-track"}),
+        ("swimmer", {"policy": "sprint"}),
         ("ant", {"effort": "0.3"}),
         ("humanoid", {"effort": float("nan")}),
     ):
@@ -76,7 +84,15 @@ def check_ramp() -> None:
         checkpoint = Path(folder) / "humanoid-tqc"
         checkpoint.mkdir()
         np.savez(checkpoint / "actor.npz", invalid=np.zeros(1))
-        assert available() == ["tqc", "tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror"]
+        assert available() == [
+            "tqc",
+            "tqc-ramp",
+            "tqc-soft",
+            "tqc-ballast",
+            "tqc-mirror",
+            "tqc-track",
+            "tqc-load",
+        ]
         with np.testing.assert_raises_regex(ValueError, "Unexpected actor weights"):
             Actor("tqc-ramp")
 
@@ -149,7 +165,7 @@ def rollout(mode: str, policy: str, backend: str) -> list[Record]:
 
 def compare(mode: str, policy: str) -> None:
     native, reference = (rollout(mode, policy, backend) for backend in ("cpp", "python"))
-    if policy in ("tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror"):
+    if policy in ("tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror", "tqc-track"):
         for frames in (native, reference):
             end = frames[-1]
             assert end["actor_sha256"] == DIGESTS["tqc"] and end["revision"] == REVISIONS["tqc"]
@@ -184,6 +200,43 @@ def compare(mode: str, policy: str) -> None:
             for f in (native[-1], reference[-1])
         ),
     )
+
+
+def check_load() -> None:
+    state = np.zeros(45)
+    state[1] = 1
+    estimator = BlindPayload()
+    for invalid in (state[:44], np.zeros(348), np.zeros(45), np.full(45, np.nan)):
+        with np.testing.assert_raises(ValueError):
+            estimator.reconstruct(invalid)
+    # Input validation cannot consume the first calibration observation.
+    assert estimator.initial is None
+    assert push_step(21, 39, 39) == 39
+    assert [push_step(seed, 20, 100) for seed in (21, 22, 23)] == [100, 88, 77]
+    if "tqc-load" not in available():
+        return
+    estimates = []
+    for backend in ("cpp", "python"):
+        with closing(
+            Body(
+                "humanoid",
+                12101,
+                dict(policy="tqc-load", effort=0.3, backend=backend, payload=0.15),
+            )
+        ) as episode:
+            reset = episode.step()
+            assert reset["estimated_payload"] is None and reset["load_gain"] == 1
+            first = episode.step()
+            estimate = first["estimated_payload"]
+            assert 0.14 < estimate < 0.15 and 1.28 < first["load_gain"] < 1.30
+            for _ in range(5):
+                later = episode.step()
+                assert (
+                    later["estimated_payload"] == estimate
+                    and later["load_gain"] == first["load_gain"]
+                )
+            estimates.append(estimate)
+    assert isclose(*estimates, abs_tol=1e-6)
 
 
 def check_conditions() -> None:
@@ -237,23 +290,48 @@ def check_conditions() -> None:
                 while not (frame := episode.step())["done"]:
                     pass
                 assert frame["steps"] == 1000 and frame["forward_m"] > 50
-        with closing(
-            Body(
-                "humanoid", 41, dict(backend=backend, policy="tqc-soft", effort=0.3, impulse_y=-15)
-            )
-        ) as episode:
-            for step in range(0, 47, 2):
-                frame = episode.step()
-                assert frame["steps"] == step
-                assert frame["applied_y"] == (-15 if step == 40 else 0)
-                assert frame["impulse_y"] == -15
-                if episode.env is not None:
-                    assert not episode.env.unwrapped.data.xfrc_applied.any()
+        # Odd pushes land on the first of a displayed pair of substeps.
+        for at in (39, 40):
+            with closing(
+                Body(
+                    "humanoid",
+                    41,
+                    dict(
+                        backend=backend,
+                        policy="tqc-soft",
+                        effort=0.3,
+                        impulse_y=-15,
+                        impulse_step=at,
+                    ),
+                )
+            ) as episode:
+                for step in range(0, 47, 2):
+                    frame = episode.step()
+                    assert frame["steps"] == step and frame["impulse_step"] == at
+                    assert frame["applied_y"] == (-15 if step == 40 else 0)
+                    assert frame["impulse_y"] == -15
+                    if episode.env is not None:
+                        assert not episode.env.unwrapped.data.xfrc_applied.any()
+        # Delayed correction must leave the recovery phase intact.
+        options = dict(backend=backend, effort=0.3, impulse_y=-15)
+        with (
+            closing(Body("humanoid", 9001, dict(options, policy="tqc-mirror"))) as baseline,
+            closing(Body("humanoid", 9001, dict(options, policy="tqc-track"))) as tracking,
+        ):
+            while True:
+                a, b = baseline.step(), tracking.step()
+                if a["steps"] <= 220:
+                    assert a["body"] == b["body"] and a["control_rms"] == b["control_rms"]
+                if a["done"] or b["done"]:
+                    break
+            assert a["steps"] == b["steps"] == 1000
+            assert abs(b["lateral_m"]) < abs(a["lateral_m"]) and b["forward_m"] > 50
 
 
 if __name__ == "__main__":
     reject_invalid()
     check_ramp()
+    check_load()
     check_conditions()
     # A reproducible high-effort failure of the open-loop signal.
     for backend in ("cpp", "python"):
@@ -271,6 +349,6 @@ if __name__ == "__main__":
             "pulse",
             "wave",
             *(available() if mode == "humanoid" else ["gait"]),
-            *(["heading", "stride"] if mode == "ant" else []),
+            *(["heading", "stride", "sprint"] if mode == "ant" else []),
         ]:
             compare(mode, policy)

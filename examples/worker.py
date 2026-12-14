@@ -35,9 +35,18 @@ class Body:
             raise ValueError("Trained actor requires Humanoid-v5")
         if signal == "gait" and mode not in ("ant", "swimmer"):
             raise ValueError("Gait requires Ant-v5 or Swimmer-v5")
-        if signal in ("heading", "stride") and mode != "ant":
+        if signal in ("heading", "stride", "sprint") and mode != "ant":
             raise ValueError("Heading feedback requires Ant-v5")
-        if signal not in (*DIGESTS, "gait", "heading", "stride", "passive", "wave", "pulse"):
+        if signal not in (
+            *DIGESTS,
+            "gait",
+            "heading",
+            "stride",
+            "sprint",
+            "passive",
+            "wave",
+            "pulse",
+        ):
             raise ValueError("Unknown policy")
         self.backend = options.get("backend", "cpp")
         if self.backend not in ("cpp", "python"):
@@ -49,8 +58,8 @@ class Body:
             raise ValueError("Expected effort between zero and one")
         self.signal = signal
         self.gait = {}
-        if signal in ("gait", "heading", "stride"):
-            key = "stride" if signal == "stride" else mode
+        if signal in ("gait", "heading", "stride", "sprint"):
+            key = signal if signal in ("stride", "sprint") else mode
             self.gait = json.loads(Path(__file__).with_name("gaits.json").read_text())[key]
         self.actor = Actor(signal) if signal in DIGESTS else None
         self.limit = 500 if self.actor else 450
@@ -62,6 +71,11 @@ class Body:
             raise ValueError("Expected a finite lateral impulse between -30 and 30 N s")
         if mode != "humanoid" and self.impulse != 0:
             raise ValueError("Only Humanoid supports a lateral impulse")
+        self.impulse_step = options.get("impulse_step", 40)
+        if type(self.impulse_step) is not int or not 1 <= self.impulse_step <= 1000:
+            raise ValueError("Expected a 1-based impulse step in [1, 1000]")
+        if "impulse_step" in options and not self.impulse:
+            raise ValueError("Configure a nonzero Humanoid impulse before setting its step")
         reset = options.get("reset_noise")
         if reset is not None and (
             mode != "humanoid" or type(reset) not in (int, float) or not 0 <= reset <= 0.1
@@ -80,10 +94,17 @@ class Body:
                 self.conditions = dict(
                     friction=friction, payload=payload, payload_kg=kg, impulse_y=self.impulse
                 )
+                if self.impulse:
+                    self.conditions["impulse_step"] = self.impulse_step
             self.obs, _ = self.env.reset(seed=seed)
             if self.backend == "cpp":
                 from robolab_bodies import Body as NativeBody
 
+                references = ()
+                if signal == "tqc-load":
+                    from payload import reference
+
+                    references = (reference(0.0)[0], reference(0.1)[0])
                 self.native = NativeBody(
                     mode,
                     env.model,
@@ -94,6 +115,8 @@ class Body:
                     self.actor.weights if self.actor else {},
                     self.gait,
                     self.impulse,
+                    self.impulse_step,
+                    references,
                 )
             else:
                 self.start_x, self.start_y = map(float, env.data.qpos[:2])
@@ -141,32 +164,35 @@ class Body:
             for _ in range(self.stride):
                 if self.actor:
                     begin = time.perf_counter_ns()
-                    action = self.actor.action(self.obs)
+                    action = self.actor.action(
+                        self.obs[:45].copy() if self.signal == "tqc-load" else self.obs
+                    )
                     inference_ns += time.perf_counter_ns() - begin
                 else:
                     action = controls(
-                        "gait" if self.signal == "stride" else self.signal,
+                        "gait" if self.signal in ("stride", "sprint") else self.signal,
                         self.gait,
                         self.effort,
                         data.time,
                         model.actuator_ctrlrange[:, 1],
                         self.obs,
                     )
-                    if self.signal == "stride":
+                    if self.signal in ("stride", "sprint"):
                         vy = float(self.obs[14])
                         self.filtered_vy += 0.2 * (vy - self.filtered_vy)
                         self.estimated_y += env.dt * vy
                         w, x, y, z = map(float, self.obs[1:5])
                         yaw = math.atan2(2 * (w * z + x * y), w * w + x * x - y * y - z * z)
+                        gains = self.gait["feedback"]
                         error = (
                             0.8 * yaw
-                            + 0.03 * 0.36844908865500414 * float(self.obs[18])
-                            + 0.25 * self.filtered_vy
-                            + 0.2 * self.estimated_y
+                            + gains["yaw_rate"] * float(self.obs[18])
+                            + gains["velocity"] * self.filtered_vy
+                            + gains["displacement"] * self.estimated_y
                         )
-                        action[::2] += self.effort * 1.2046776118351596 * max(-0.1, min(0.1, error))
+                        action[::2] += self.effort * gains["steering"] * max(-0.1, min(0.1, error))
                 self.squared += sum(float(u) ** 2 for u in action)
-                push = self.steps == 39 and self.impulse != 0
+                push = self.steps + 1 == self.impulse_step and self.impulse != 0
                 if push:
                     data.xfrc_applied[self.torso, 1] = self.impulse / env.dt
                     applied_y = self.impulse
@@ -202,6 +228,10 @@ class Body:
             forward_m=float(data.qpos[0]) - self.start_x,
             lateral_m=float(data.qpos[1]) - self.start_y,
         )
+        if self.signal == "tqc-load":
+            estimator = self.actor.estimator
+            frame["estimated_payload"] = estimator.estimate if estimator else None
+            frame["load_gain"] = float(estimator.gain) if estimator else 1.0
         self.tick += 1
         return frame
 

@@ -20,7 +20,7 @@ REVISIONS = {
 
 
 # The experimental policies use the same verified checkpoint as baseline TQC.
-TQC_VARIANTS = ("tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror")
+TQC_VARIANTS = ("tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror", "tqc-track", "tqc-load")
 for variant in TQC_VARIANTS:
     DIGESTS[variant] = DIGESTS["tqc"]
     REVISIONS[variant] = REVISIONS["tqc"]
@@ -141,6 +141,8 @@ class Actor:
         self._steps = 0
         self._mirrored = False
         self._mirror_yaw = 0.0
+        self.estimator = None
+        self._estimated_y = self._filtered_vy = 0.0
         path = _path(name, root or directory())
         with np.load(path, allow_pickle=False) as arrays:
             self.weights = dict(arrays)
@@ -153,24 +155,41 @@ class Actor:
 
     def action(self, observation: np.ndarray) -> np.ndarray:
         """Match the deterministic actor output for the standard 17 motor bounds."""
+        if self.name == "tqc-load":
+            if self.estimator is None:
+                from payload import BlindPayload
+
+                self.estimator = BlindPayload()
+            observation = self.estimator.reconstruct(observation)
         if observation.shape != (348,) or not np.isfinite(observation).all():
             raise ValueError("Expected a finite Humanoid-v5 observation")
         p = self.weights
         gain = 1.0
-        soft = self.name in ("tqc-soft", "tqc-mirror")
-        if self.name == "tqc-mirror":
+        soft = self.name in ("tqc-soft", "tqc-mirror", "tqc-track")
+        track = self.name == "tqc-track"
+        if track and self._steps:
+            # Humanoid-v5 uses 5 physics substeps of 3 ms per actor call.
+            vy = float(observation[23])
+            self._estimated_y += 0.015 * vy
+            self._filtered_vy += 0.03 * (vy - self._filtered_vy)
+        if self.name == "tqc-mirror" or track:
             # Latch once per episode using only the observed lateral velocity.
             if not self._mirrored and observation[23] < -0.85:
                 self._mirrored = True
                 self._mirror_yaw = -0.10
             if self._mirrored:
                 observation = mirror_observation(observation)
+        if self.estimator is not None:
+            gain = self.estimator.gain
         if self.name == "tqc-ballast":
             observation, gain = compensate_ballast(observation)
         if self.name in TQC_VARIANTS:
-            observation = ramp_observation(
-                observation, self._steps + 1, soft=soft, offset=self._mirror_yaw
-            )
+            offset = self._mirror_yaw
+            if track and self._steps >= 220:
+                blend = min(1.0, (self._steps + 1 - 220) / 120)
+                correction = 0.18 * self._estimated_y + 0.12 * self._filtered_vy
+                offset += (-blend if self._mirrored else blend) * max(-0.1, min(0.1, correction))
+            observation = ramp_observation(observation, self._steps + 1, soft=soft, offset=offset)
         if self.name != "ppo":
             # Frozen VecNormalize statistics, ReLU trunk, squashed mean.
             x = np.clip((observation - p["mean"]) / np.sqrt(p["var"] + 1e-8), -10, 10).astype(
@@ -194,5 +213,7 @@ class Actor:
             self._mirror_yaw *= 0.97
         if soft and self._steps < 10:
             act *= 0.8
+        if self.estimator is not None:
+            self.estimator.previous = act.copy()
         self._steps += 1
         return act

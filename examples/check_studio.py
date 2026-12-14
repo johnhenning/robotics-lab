@@ -49,6 +49,7 @@ def main() -> None:
             body_controls=True,
             heading_control=True,
             body_trials=True,
+            locomotion=True,
         )
         for delay, reason in ((3, "accepted"), (4, "invalid-age")):
             run = Episode("original", 41, delay=delay)
@@ -101,6 +102,22 @@ def main() -> None:
         meta = session.command(dict(op="save", generation=session.generation))
         saved = library.read(meta["id"])
         assert saved["frames"][-1]["friction"] == 0.4 and saved["meta"]["options"]["payload"] == 0.1
+        session.reset(
+            "ant", 13001, options={**DEFAULTS, "policy": "sprint", "effort": 0.8, "backend": "cpp"}
+        )
+        session.advance()
+        assert session.frames[-1]["decision"] == "sprint" and session.options["effort"] == 0.8
+        if "tqc-load" in available():
+            session.reset(
+                "humanoid",
+                12101,
+                options={**DEFAULTS, "policy": "tqc-load", "payload": 0.15, "backend": "cpp"},
+            )
+            assert session.frames[0]["estimated_payload"] is None
+            session.advance()
+            meta = session.command(dict(op="save", generation=session.generation))
+            frame = library.read(meta["id"])["frames"][-1]
+            assert frame["payload"] == 0.15 and 0.14 < frame["estimated_payload"] < 0.15
         for policy in available():
             session.reset("humanoid", 42, options={**DEFAULTS, "policy": policy})
             session.advance()
@@ -108,7 +125,7 @@ def main() -> None:
             assert f["steps"] == 2 and f["decision"] == policy and f["actor_sha256"]
             # Regression check for normalization, actuator scaling, and both substeps.
             assert math.isclose(f["episode_return"], f["reward"])
-            if policy in ("tqc", "tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror"):
+            if policy in ("tqc", "tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror", "tqc-track"):
                 while not session.frames[-1]["done"]:
                     session.advance()
                 f = session.frames[-1]

@@ -12,13 +12,14 @@ import numpy as np
 from benchmark_bodies import Record, summarize, trial
 
 POLICIES = {
-    "ant": ("heading", "stride"),
-    "humanoid": ("tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror"),
+    "ant": ("heading", "stride", "sprint"),
+    "humanoid": ("tqc-ramp", "tqc-soft", "tqc-ballast", "tqc-mirror", "tqc-track", "tqc-load"),
 }
 COMMON: dict[str, dict[str, float]] = {
     "stock": {},
     "slick": {"friction": 0.4},
     "grip": {"friction": 1.3},
+    "grip-loaded": {"friction": 1.3, "payload": 0.1},
     "light": {"payload": 0.02},
     "medium": {"payload": 0.05},
     "heavy": {"payload": 0.1},
@@ -29,18 +30,38 @@ BALANCE = {
     "push-right": {"impulse_y": -15.0},
     "wide-reset": {"reset_noise": 0.04},
 }
+EXTRA_LOAD = {
+    "ballast-125": {"payload": 0.125},
+    "ballast-1375": {"payload": 0.1375},
+    "ballast-150": {"payload": 0.15},
+    "slick-125": {"payload": 0.125, "friction": 0.4},
+    "slick-1375": {"payload": 0.1375, "friction": 0.4},
+    "slick-150": {"payload": 0.15, "friction": 0.4},
+}
+
+
+def push_step(seed: int, first: int, last: int) -> int:
+    """Use the same 1-based impulse time for every policy and both directions."""
+    return int(np.random.default_rng([seed, 18]).integers(first, last, endpoint=True))
 
 
 def matched(rows: list[Record], baseline: list[Record]) -> Record:
     """Separate survival from tracking accuracy on jointly completed seeds."""
     pairs = list(zip(rows, baseline, strict=True))
     assert all(a["seed"] == b["seed"] for a, b in pairs)
+    assert all(a["conditions"] == b["conditions"] for a, b in pairs)
     both = [(a, b) for a, b in pairs if a["outcome"] == b["outcome"] == "timeout"]
     return dict(
         baseline=baseline[0]["policy"],
         saved=sum(a["outcome"] == "timeout" != b["outcome"] for a, b in pairs),
         lost=sum(b["outcome"] == "timeout" != a["outcome"] for a, b in pairs),
         both_finished=len(both),
+        mean_abs_y_delta_m=fmean(a["mean_abs_y_m"] - b["mean_abs_y_m"] for a, b in both)
+        if both
+        else None,
+        peak_abs_y_delta_m=fmean(a["peak_abs_y_m"] - b["peak_abs_y_m"] for a, b in both)
+        if both
+        else None,
         drift_delta_m=fmean(a["lateral_m"] - b["lateral_m"] for a, b in both) if both else None,
         forward_delta_m=fmean(a["forward_m"] - b["forward_m"] for a, b in both) if both else None,
     )
@@ -60,32 +81,64 @@ def main() -> None:
         help="Use the first policy as the paired baseline",
         default=POLICIES["humanoid"],
     )
-    parser.add_argument("--cases", choices=COMMON | BALANCE, nargs="+")
+    parser.add_argument(
+        "--ant-policies",
+        choices=POLICIES["ant"],
+        nargs="+",
+        default=["heading", "stride"],
+        help="First policy is the baseline",
+    )
+    parser.add_argument(
+        "--push-window",
+        type=int,
+        nargs=2,
+        metavar=("FIRST", "LAST"),
+        help="Sample an inclusive 1-based Humanoid step for each seed (default 40 40)",
+    )
+    parser.add_argument("--cases", choices=COMMON | BALANCE | EXTRA_LOAD, nargs="+")
     parser.add_argument("--ant-effort", type=float, default=0.6)
     args = parser.parse_args()
     if args.start < 0 or args.count < 1 or args.output.exists() or not 0 <= args.ant_effort <= 1:
         parser.error("Use a fresh file, valid seeds, positive count and effort in [0,1]")
-    if args.cases and "humanoid" not in args.tasks and set(args.cases).intersection(BALANCE):
-        parser.error("Push and wide-reset trials require Humanoid")
-    for names in (args.tasks, args.humanoid_policies, args.cases or []):
+    if (
+        args.cases
+        and "humanoid" not in args.tasks
+        and set(args.cases).intersection(BALANCE | EXTRA_LOAD)
+    ):
+        parser.error("Selected trials require Humanoid")
+    if args.push_window is not None and (
+        "humanoid" not in args.tasks
+        or not 1 <= args.push_window[0] <= args.push_window[1] <= 1000
+        or (args.cases and not {"push-left", "push-right"}.intersection(args.cases))
+    ):
+        parser.error("Select Humanoid push trials and steps between 1 and 1000 in order")
+    window = args.push_window or [40, 40]
+    for names in (args.tasks, args.humanoid_policies, args.ant_policies, args.cases or []):
         if len(set(names)) != len(names):
             parser.error("Repeated tasks, policies or conditions would duplicate seeds")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     results = []
     summaries = []
     for mode in args.tasks:
-        policies = args.humanoid_policies if mode == "humanoid" else POLICIES[mode]
+        policies = args.humanoid_policies if mode == "humanoid" else args.ant_policies
         effort = args.ant_effort if mode == "ant" else 0.3
         cases = COMMON if mode == "ant" else COMMON | BALANCE
+        if args.cases and mode == "humanoid":
+            cases = cases | EXTRA_LOAD
         for case, conditions in cases.items():
-            if args.cases and case not in args.cases:
+            if (not args.cases and case == "grip-loaded") or (
+                args.cases and case not in args.cases
+            ):
                 continue
             grouped: dict[str, list[Record]] = {p: [] for p in policies}
             elapsed: dict[str, list[float]] = {p: [] for p in policies}
             for seed in range(args.start, args.start + args.count):
+                configured = conditions.copy()
+                if "impulse_y" in conditions:
+                    configured["impulse_step"] = push_step(seed, *window)
                 offset = seed % len(policies)
                 for policy in policies[offset:] + policies[:offset]:
-                    row, times = trial(mode, policy, args.backend, seed, effort, **conditions)
+                    row, times = trial(mode, policy, args.backend, seed, effort, **configured)
                     row["case"] = case
                     results.append(row)
                     grouped[policy].append(row)
@@ -105,6 +158,7 @@ def main() -> None:
         gymnasium=gymnasium.__version__,
         mujoco=mujoco.__version__,
         numpy=np.__version__,
+        push_window=window if "humanoid" in args.tasks else None,
         summaries=summaries,
         runs=results,
     )
