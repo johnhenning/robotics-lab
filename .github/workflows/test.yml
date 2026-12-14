@@ -23,6 +23,25 @@ jobs:
       - run: uv run --no-sync pytest -q
       - run: uv build --wheel
       - run: uv run --locked examples/search_gaits.py --check
+  integration:
+    runs-on: ubuntu-latest
+    env:
+      ROBOLAB_SAFETY: ''
+      RERUN_ANALYTICS_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9
+        with:
+          version: '0.12.17'
+          python-version-file: '.python-version'
+      - run: uv lock --project stack --check
+      - run: uv run --locked python stack/lock_headers.py --check
+      - run: uv build native && uv build bodies
+      - run: sh native/check.sh
+      - run: sh run-navigation.sh reports/public --safety legacy --modes crossing --seeds 41
+      - run: sh stack/launch.sh studio python stack/check_install.py
+      - run: sh stack/launch.sh studio python examples/check_bodies.py
+      - run: uv pip check --python stack/.venv/bin/python
   handbook:
     runs-on: ubuntu-latest
     defaults:

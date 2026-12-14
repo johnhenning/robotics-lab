@@ -31,9 +31,9 @@ the stack. Keep the package usable without sibling checkouts. Research use only.
 
 ## Run the integration fixture
 
-Check out the other nine new packages beside this project and run
-`sh run-corridor.sh`. Start with a fresh reports/corridor.rrd path.
-The script installs sibling packages into a temporary uv overlay. It checks
+Run `sh run-corridor.sh` from a fresh checkout with uv, Python 3.14 and
+a C++20 compiler. The [integration lock](stack/uv.lock) pins all public
+providers. Keep the output path reports/corridor.rrd free. The script checks
 60 scripted observations per layout and records the scans in Rerun. The
 obstacle moves into the route on the second pass. Prediction, controller
 and deadline fixtures run separately. They do not measure performance.
@@ -91,9 +91,8 @@ Z-up is a display convention. Open a recording with
 
 ## Scheduled corridor
 
-Run `sh run-scheduled.sh edf` or `sh run-scheduled.sh fixed` with the
-[robotics-runtime](https://github.com/johnhenning/robotics-runtime) and
-other sibling checkouts on main. Requires C++20. The original fixture
+Run `sh run-scheduled.sh edf` or `sh run-scheduled.sh fixed` with C++20.
+The scheduled group includes [robotics-runtime](https://github.com/johnhenning/robotics-runtime). The original fixture
 remains available without this extension.
 
 Each layout runs a 30 Hz MuJoCo range task and 100 Hz decision task on
@@ -112,8 +111,8 @@ cannot be preempted. Deadline misses include its effect on later jobs.
 
 ## Pose, surface and entity uncertainty
 
-Check out [robotics-belief](https://github.com/johnhenning/robotics-belief)
-and the other sibling repositories. Run `sh run-beliefs.sh` with Rust and
+The beliefs group includes [robotics-belief](https://github.com/johnhenning/robotics-belief).
+Run `sh run-beliefs.sh` with Rust and
 Python 3.14 installed or pass a compatible local robotics-transport wheel
 as the first argument. The script prints a fresh output directory. Open
 the resulting original.rrd and changed.rrd in Rerun and scrub the elapsed
@@ -200,8 +199,8 @@ See [the cross-repository validation ledger](docs/VALIDATION.md) for timing, acc
 
 ## Action-driven simulation
 
-Run `sh run-navigation.sh reports/run-01 --seeds 7 41 --paced` with the sibling
-projects and Rust installed. Omit `--paced` for deterministic offline physics.
+Run `sh run-navigation.sh reports/run-01 --seeds 7 41 --paced` with Rust and the
+optional supervisor installed as described in the [build guide](handbook/builds.md). Omit `--paced` for deterministic offline physics.
 Select `--modes original changed traffic crossing` for the four combinations
 of a displaced pallet and crossing agent. Each trial starts with noisy local
 rays and odometry. No simulated world pose or object identity enters the policy.
@@ -232,11 +231,13 @@ uv run robolab run --config configs/apple.yaml
 
 ## Live simulation and recording replay
 
-With the same sibling projects as navigation plus robotics-viz, run
+With the same toolchain and supervisor as navigation, run
 `sh run-studio.sh` and open `http://127.0.0.1:8788/`. The default uses
 the Rust toolchain. If you already built the transport for this platform,
-set `ROBOTICS_TRANSPORT` to its wheel path. The uv overlay keeps the project's
-standalone dependency set unchanged.
+set `ROBOTICS_TRANSPORT` to its wheel path. The Studio dependency group keeps the standalone
+package lightweight. For a public simulation without the private supervisor
+use `sh run-studio.sh --legacy-only`. See [builds](handbook/builds.md) for
+clean installs, dependency updates and native checks.
 
 Start, pause or step the cart. Choose one of the four scenarios and a seed,
 then Apply to reset. All live clients share one episode. Speed changes wall
